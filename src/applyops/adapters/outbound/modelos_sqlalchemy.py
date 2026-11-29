@@ -4,7 +4,10 @@ Solo el adaptador de persistencia y Alembic importan este módulo: el dominio
 no sabe que existe. Los tipos son portables (JSON genérico, no JSONB) para que
 los tests de integración corran igual en SQLite y en PostgreSQL.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-11-25
+Tablas: `ofertas` (búsqueda de empleo) y, desde la 0.5.0, `prospectos` y
+`oportunidades` (embudo comercial del módulo Servicios).
+
+Refactor: Nicolás Cano Leal / Fecha: 2026-11-29
 """
 
 from __future__ import annotations
@@ -12,7 +15,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, Index, Integer, String, Text
+from sqlalchemy import JSON, DateTime, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -50,4 +53,44 @@ class OfertaFila(Base):
     __table_args__ = (
         Index("ix_ofertas_puntaje", "puntaje"),
         Index("ix_ofertas_fuente", "fuente"),
+    )
+
+
+class ProspectoFila(Base):
+    """Empresa y contacto comercial del embudo (datos mínimos, ADR 0003)."""
+
+    __tablename__ = "prospectos"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    empresa: Mapped[str] = mapped_column(String(200))
+    canal: Mapped[str] = mapped_column(String(20))
+    contacto: Mapped[str] = mapped_column(String(200))
+    cargo: Mapped[str] = mapped_column(String(200))
+    rubro: Mapped[str] = mapped_column(String(100))
+    pais: Mapped[str] = mapped_column(String(60))
+    medio_contacto: Mapped[str] = mapped_column(String(300))
+    notas: Mapped[str] = mapped_column(Text)
+    creado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class OportunidadFila(Base):
+    """Proyecto posible con un prospecto. `historial` = cambios de etapa en JSON."""
+
+    __tablename__ = "oportunidades"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    prospecto_id: Mapped[str] = mapped_column(
+        String(32), ForeignKey("prospectos.id", ondelete="CASCADE")
+    )
+    titulo: Mapped[str] = mapped_column(String(300))
+    etapa: Mapped[str] = mapped_column(String(20))
+    monto_estimado_usd: Mapped[int | None] = mapped_column(Integer)
+    motivo_perdida: Mapped[str | None] = mapped_column(String(500))
+    historial: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    creada_en: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    actualizada_en: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        Index("ix_oportunidades_etapa", "etapa"),
+        Index("ix_oportunidades_prospecto_id", "prospecto_id"),
     )

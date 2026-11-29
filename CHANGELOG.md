@@ -6,10 +6,31 @@ Todos los cambios relevantes de ApplyOps. Formato
 
 ## [Sin publicar]
 
+## [0.5.0] — 2026-11-29
+
+Primer paso del módulo **Servicios**: ApplyOps sirve también para vender apps llave en mano con
+mantención, empezando por el embudo comercial.
+
+### Añadido
+- (minor) **Embudo comercial**: prospectos (empresa, canal, contacto comercial) y oportunidades que avanzan
+  por etapas (identificado → contactado → reunión → propuesta → ganado o perdido; se puede saltar la
+  reunión). Cada paso queda en el historial con su nota; perder exige motivo; ganado y perdido son
+  terminales.
+- (minor) API: `GET/POST /prospectos`, `DELETE /prospectos/{id}` (borrado real con sus oportunidades),
+  `GET/POST /oportunidades`, `GET /oportunidades/{id}` y `PATCH /oportunidades/{id}/etapa`. La salida trae
+  `siguientes`, así la UI no repite las reglas. Errores nuevos: `prospecto_no_encontrado`,
+  `oportunidad_no_encontrada` (404), `prospecto_invalido` (422) y `transicion_invalida` (409).
+- (minor) UI **Embudo**: kanban por etapa, formulario para abrir prospecto y oportunidad, detalle con
+  botones de avance, historial y borrado del prospecto.
+- Migración `0003` (expand): tablas `prospectos` y `oportunidades` (historial en JSON).
+
+### Cambiado
+- `pildora`, `tarjeta_error` y `Marcar` pasan de `vistas.py` a `ui/comunes.py`, compartidos con el embudo.
+
 ### Documentación
-- (patch) ADR 0003: el módulo Servicios (embudo comercial para vender apps llave en mano) no envía mensajes,
-  propuestas ni postulaciones por su cuenta; oportunidades solo de APIs públicas o carga manual; datos
-  mínimos del prospecto y nada fuera de localhost sin autenticación. README suma la fila del módulo.
+- ADR 0003: el módulo Servicios no envía mensajes, propuestas ni postulaciones por su cuenta;
+  oportunidades solo de APIs públicas o carga manual; datos mínimos del prospecto y nada fuera de
+  localhost sin autenticación. README con endpoints, errores, vista y hoja de ruta del módulo.
 
 ## [0.4.0] — 2026-11-25
 

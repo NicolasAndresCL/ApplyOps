@@ -9,7 +9,9 @@ timeout en toda llamada. Los errores salen tipados:
 - `ApiNoDisponibleError`: no hubo respuesta (red, timeout, 5xx). La UI ofrece reintentar.
 - `ApiRechazoError`: la API respondió con su contrato de error (`codigo`, `mensaje`).
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-11-25
+Desde la 0.5.0 cubre también el embudo comercial (prospectos y oportunidades).
+
+Refactor: Nicolás Cano Leal / Fecha: 2026-11-29
 """
 
 from __future__ import annotations
@@ -84,6 +86,35 @@ class ClienteApi:
         )
         return datos
 
+    async def listar_oportunidades(self, etapa: str | None = None) -> list[dict[str, Any]]:
+        params = {"etapa": etapa} if etapa else None
+        datos: list[dict[str, Any]] = await self._pedir("GET", "/oportunidades", params=params)
+        return datos
+
+    async def obtener_oportunidad(self, id: str) -> dict[str, Any]:
+        datos: dict[str, Any] = await self._pedir("GET", f"/oportunidades/{id}")
+        return datos
+
+    async def registrar_prospecto(self, entrada: dict[str, Any]) -> dict[str, Any]:
+        datos: dict[str, Any] = await self._pedir("POST", "/prospectos", json=entrada)
+        return datos
+
+    async def abrir_oportunidad(self, entrada: dict[str, Any]) -> dict[str, Any]:
+        datos: dict[str, Any] = await self._pedir("POST", "/oportunidades", json=entrada)
+        return datos
+
+    async def mover_oportunidad(
+        self, id: str, etapa: str, motivo: str | None = None, nota: str = ""
+    ) -> dict[str, Any]:
+        cuerpo = {"etapa": etapa, "motivo": motivo, "nota": nota}
+        datos: dict[str, Any] = await self._pedir(
+            "PATCH", f"/oportunidades/{id}/etapa", json=cuerpo
+        )
+        return datos
+
+    async def borrar_prospecto(self, id: str) -> None:
+        await self._pedir("DELETE", f"/prospectos/{id}")
+
     async def estado(self) -> dict[str, Any]:
         """Versión de la API (`/health`) y si su base responde (`/ready`), sin lanzar."""
         try:
@@ -110,6 +141,8 @@ class ClienteApi:
             raise ApiNoDisponibleError(f"La API falló (HTTP {respuesta.status_code})")
         if respuesta.is_error:
             raise _rechazo(respuesta)
+        if respuesta.status_code == 204:
+            return None
         return respuesta.json()
 
 
