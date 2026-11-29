@@ -3,7 +3,7 @@
 Implementan el contrato del puerto (no mockean la implementación): si un caso
 de uso funciona con estos fakes, funciona con cualquier adaptador que cumpla
 el mismo contrato. Desde la 0.5.0 incluye el repositorio del embudo comercial
-y un generador de ids secuenciales.
+y un generador de ids secuenciales, y desde la 0.6.0 el catálogo de ejemplo del cotizador.
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-11-29
 """
@@ -14,12 +14,15 @@ import itertools
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from applyops.adapters.inbound.api.contenedor import Contenedor
+from applyops.adapters.outbound.catalogo_yaml import cargar_catalogo
 from applyops.application.consultar import ConsultarOfertas
 from applyops.application.recolectar import RecolectarOfertas
 from applyops.application.registrar_manual import RegistrarOfertaManual
+from applyops.application.servicios.cotizador import Cotizador
 from applyops.application.servicios.embudo import GestionarEmbudo
 from applyops.domain.errores import (
     FuenteNoDisponibleError,
@@ -31,9 +34,13 @@ from applyops.domain.oferta import Modalidad, Oferta, Seniority
 from applyops.domain.perfil import PerfilBusqueda, Skill
 from applyops.domain.puertos import FiltroOfertas, FuenteOfertas, ResultadoBusqueda
 from applyops.domain.scoring import OfertaPuntuada
+from applyops.domain.servicios.cotizacion import Catalogo
 from applyops.domain.servicios.embudo import Etapa, Oportunidad, Prospecto
 
 AHORA = datetime(2026, 11, 25, 12, 0, tzinfo=UTC)
+CATALOGO_EJEMPLO = (
+    Path(__file__).resolve().parents[1] / "perfil" / "catalogo_servicios.example.yaml"
+)
 
 
 def una_oferta(**cambios: Any) -> Oferta:
@@ -95,17 +102,20 @@ def contenedor_de_prueba(
 ) -> Contenedor:
     """Contenedor completo de la API sobre fakes; el reloj queda fijo en `AHORA`."""
     perfil = perfil or un_perfil()
+    embudo = repo_embudo if repo_embudo is not None else RepoEmbudoEnMemoria()
     return Contenedor(
         recolectar=recolectar or RecolectarOfertas(fuentes, repo, perfil, reloj=lambda: AHORA),
         consultar=ConsultarOfertas(repo),
         registrar=RegistrarOfertaManual(repo, perfil, reloj=lambda: AHORA),
         repo=repo,
-        embudo=GestionarEmbudo(
-            repo_embudo if repo_embudo is not None else RepoEmbudoEnMemoria(),
-            reloj=lambda: AHORA,
-            generar_id=ids_secuenciales(),
-        ),
+        embudo=GestionarEmbudo(embudo, reloj=lambda: AHORA, generar_id=ids_secuenciales()),
+        cotizador=Cotizador(un_catalogo(), embudo, reloj=lambda: AHORA),
     )
+
+
+def un_catalogo() -> Catalogo:
+    """El catálogo de ejemplo versionado: los tests usan los mismos precios que un clon limpio."""
+    return cargar_catalogo(CATALOGO_EJEMPLO)
 
 
 def ids_secuenciales(prefijo: str = "id") -> Callable[[], str]:

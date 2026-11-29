@@ -5,7 +5,7 @@ en un handler central (uno por tipo) y la recolección decide si degradar o
 cortar según el tipo, sin inspeccionar mensajes.
 
 Desde la 0.5.0 suma los errores del embudo comercial (prospectos, oportunidades
-y transiciones de etapa).
+y transiciones de etapa) y desde la 0.6.0 los del cotizador.
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-11-29
 """
@@ -88,6 +88,22 @@ class OportunidadNoEncontradaError(ApplyOpsError):
 
     def __init__(self, id: str) -> None:
         super().__init__(f"No existe la oportunidad {id!r}")
+        self.id = id
+
+
+class CotizacionInvalidaError(ApplyOpsError):
+    """Catálogo mal armado o selección con una clave que no existe."""
+
+    codigo = "cotizacion_invalida"
+
+
+class CotizacionNoGuardadaError(ApplyOpsError):
+    """La oportunidad aún no tiene una cotización guardada."""
+
+    codigo = "cotizacion_no_guardada"
+
+    def __init__(self, id: str) -> None:
+        super().__init__(f"La oportunidad {id!r} no tiene cotización guardada")
         self.id = id
 
 

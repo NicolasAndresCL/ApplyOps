@@ -36,3 +36,4 @@ Thumbs.db
 # NiceGUI (storage local de sesiones) y assets con derechos de autor de los temas
 .nicegui/
 assets/temas/
+perfil/catalogo_servicios.yaml

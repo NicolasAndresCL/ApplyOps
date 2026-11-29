@@ -5,6 +5,7 @@ Una `Oportunidad` es un proyecto posible con ese prospecto; avanza por `Etapa`
 según `TRANSICIONES` y guarda su historial. Todo es inmutable: `avanzar()`
 devuelve una oportunidad nueva y lanza `TransicionInvalidaError` si el paso no
 está permitido. Nada de esto contacta a nadie: registra lo que la persona hizo.
+Desde la 0.6.0 la oportunidad guarda su última selección de cotización.
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-11-29
 """
@@ -16,6 +17,7 @@ from datetime import datetime
 from enum import StrEnum
 
 from applyops.domain.errores import ProspectoInvalidoError, TransicionInvalidaError
+from applyops.domain.servicios.cotizacion import SeleccionCotizacion
 
 
 class Canal(StrEnum):
@@ -106,6 +108,8 @@ class Oportunidad:
     monto_estimado_usd: int | None = None
     motivo_perdida: str | None = None
     historial: tuple[CambioEtapa, ...] = ()
+    # Lo último cotizado (desde la 0.6.0). El monto estimado pasa a ser su total.
+    seleccion: SeleccionCotizacion | None = None
 
     def __post_init__(self) -> None:
         if not self.titulo.strip():

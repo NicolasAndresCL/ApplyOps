@@ -16,3 +16,4 @@ salida
 perfil/perfil.yaml
 *.md
 !README.md
+perfil/catalogo_servicios.yaml

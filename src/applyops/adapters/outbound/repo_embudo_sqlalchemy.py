@@ -3,7 +3,8 @@
 El historial de etapas vive como JSON en la fila de la oportunidad (pocas filas
 por oportunidad, siempre se leen juntas). Borrar un prospecto borra primero sus
 oportunidades de forma explícita: no depende de que SQLite tenga activadas las
-claves foráneas para que la supresión sea real (ADR 0003).
+claves foráneas para que la supresión sea real (ADR 0003). La selección de la
+última cotización (0.6.0) también va en JSON.
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-11-29
 """
@@ -18,6 +19,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from applyops.adapters.outbound.modelos_sqlalchemy import OportunidadFila, ProspectoFila
 from applyops.domain.errores import OportunidadNoEncontradaError, ProspectoNoEncontradoError
+from applyops.domain.servicios.cotizacion import SeleccionCotizacion
 from applyops.domain.servicios.embudo import CambioEtapa, Canal, Etapa, Oportunidad, Prospecto
 
 
@@ -67,6 +69,13 @@ class RepoEmbudoSqlAlchemy:
             fila.monto_estimado_usd = oportunidad.monto_estimado_usd
             fila.motivo_perdida = oportunidad.motivo_perdida
             fila.historial = [_cambio_a_json(c) for c in oportunidad.historial]
+            s = oportunidad.seleccion
+            fila.cotizacion = (
+                None
+                if s is None
+                else {"paquete": s.paquete, "extras": list(s.extras), "plan": s.plan,
+                      "descuento_pct": s.descuento_pct}
+            )  # fmt: skip
             fila.creada_en = oportunidad.creada_en
             fila.actualizada_en = oportunidad.actualizada_en
             sesion.add(fila)
@@ -134,5 +143,13 @@ def _oportunidad(f: OportunidadFila) -> Oportunidad:
                 nota=c.get("nota", ""),
             )
             for c in f.historial
+        ),
+        seleccion=None
+        if f.cotizacion is None
+        else SeleccionCotizacion(
+            paquete=f.cotizacion["paquete"],
+            extras=tuple(f.cotizacion.get("extras", ())),
+            plan=f.cotizacion.get("plan"),
+            descuento_pct=f.cotizacion.get("descuento_pct", 0),
         ),
     )

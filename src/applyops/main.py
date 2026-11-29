@@ -8,7 +8,8 @@ Se levanta con `uvicorn applyops.main:crear_app --factory`: importar este
 módulo no lee el entorno ni abre conexiones.
 
 Desde la 0.5.0 arma también el embudo comercial del módulo Servicios
-(repositorio sobre las mismas sesiones y router `/prospectos`, `/oportunidades`).
+(repositorio sobre las mismas sesiones y router `/prospectos`, `/oportunidades`)
+y desde la 0.6.0 el cotizador, con el catálogo de `perfil/catalogo_servicios.yaml`.
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-11-29
 """
@@ -25,10 +26,11 @@ from datetime import UTC, datetime
 from fastapi import FastAPI
 
 from applyops import __version__
-from applyops.adapters.inbound.api import embudo, ofertas, recolecciones, salud
+from applyops.adapters.inbound.api import cotizador, embudo, ofertas, recolecciones, salud
 from applyops.adapters.inbound.api.contenedor import Contenedor
 from applyops.adapters.inbound.api.correlacion import middleware_correlacion
 from applyops.adapters.inbound.api.errores import registrar_manejadores
+from applyops.adapters.outbound.catalogo_yaml import cargar_catalogo
 from applyops.adapters.outbound.getonboard import FuenteGetOnBoard
 from applyops.adapters.outbound.http_resiliente import ClienteHttpResiliente, crear_cliente
 from applyops.adapters.outbound.perfil_yaml import cargar_perfil
@@ -37,6 +39,7 @@ from applyops.adapters.outbound.repo_sqlalchemy import RepoOfertasSqlAlchemy
 from applyops.application.consultar import ConsultarOfertas
 from applyops.application.recolectar import RecolectarOfertas
 from applyops.application.registrar_manual import RegistrarOfertaManual
+from applyops.application.servicios.cotizador import Cotizador
 from applyops.application.servicios.embudo import GestionarEmbudo
 from applyops.infra.db import crear_motor, crear_sesiones
 from applyops.infra.logs import configurar_logs
@@ -58,6 +61,7 @@ def construir_contenedor(settings: Settings) -> tuple[Contenedor, Callable[[], N
     motor = crear_motor(settings.database_url)
     sesiones = crear_sesiones(motor)
     repo = RepoOfertasSqlAlchemy(sesiones, reloj=_ahora)
+    repo_embudo = RepoEmbudoSqlAlchemy(sesiones)
     cliente = crear_cliente(settings.http_timeout_segundos)
     fuentes = [
         FuenteGetOnBoard(
@@ -71,7 +75,10 @@ def construir_contenedor(settings: Settings) -> tuple[Contenedor, Callable[[], N
         consultar=ConsultarOfertas(repo),
         registrar=RegistrarOfertaManual(repo, perfil, reloj=_ahora),
         repo=repo,
-        embudo=GestionarEmbudo(RepoEmbudoSqlAlchemy(sesiones), reloj=_ahora),
+        embudo=GestionarEmbudo(repo_embudo, reloj=_ahora),
+        cotizador=Cotizador(
+            cargar_catalogo(settings.catalogo_servicios_path), repo_embudo, reloj=_ahora
+        ),
     )
 
     def liberar() -> None:
@@ -121,4 +128,5 @@ def crear_app(contenedor: Contenedor | None = None, intervalo_horas: float = 0) 
     app.include_router(ofertas.router)
     app.include_router(recolecciones.router)
     app.include_router(embudo.router)
+    app.include_router(cotizador.router)
     return app

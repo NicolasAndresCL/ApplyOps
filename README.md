@@ -1,12 +1,12 @@
 # ApplyOps — búsqueda de trabajo continua, dirigida y con el clic final humano
 
 [![CI](https://github.com/NicolasAndresCL/ApplyOps/actions/workflows/ci.yml/badge.svg)](https://github.com/NicolasAndresCL/ApplyOps/actions/workflows/ci.yml)
-![Versión](https://img.shields.io/badge/versi%C3%B3n-0.5.0-blue)
+![Versión](https://img.shields.io/badge/versi%C3%B3n-0.6.0-blue)
 ![Python](https://img.shields.io/badge/python-3.14-3776AB)
 
 | | |
 |---|---|
-| **Versión** | 0.5.0 |
+| **Versión** | 0.6.0 |
 | **Fecha** | 29 de noviembre de 2026 |
 | **Autor** | [Nicolás Andrés Cano Leal](#autor) |
 
@@ -18,7 +18,9 @@ siempre lo da una persona ([ADR 0001](docs/adr/0001-fuentes-legitimas-y-clic-hum
 
 Desde la 0.5.0 también sirve para **vender servicios** (apps llave en mano con mantención): un
 **embudo comercial** registra prospectos y oportunidades y las lleva de «identificado» a «ganado» o
-«perdido». Tampoco ahí contacta a nadie: anota lo que hiciste
+«perdido», y un **cotizador** arma la cotización con tu catálogo de paquetes y planes de mantención
+(hitos de pago, horas y tarifa efectiva) y redacta la propuesta en Markdown. Tampoco ahí contacta a nadie:
+anota lo que hiciste y la propuesta la envías tú
 ([ADR 0003](docs/adr/0003-embudo-comercial-sin-contacto-automatizado.md)).
 
 - **Backend:** FastAPI, arquitectura hexagonal (dominio puro, puertos y adaptadores).
@@ -40,7 +42,7 @@ Desde la 0.5.0 también sirve para **vender servicios** (apps llave en mano con 
 | 4 | Seguimiento: estados, historial, recordatorios, resumen semanal | ⏳ |
 | 5 | Más fuentes y ATS de empresas objetivo, circuit breaker, métricas | ⏳ |
 | 6 | Despliegue en el VPS (Traefik, backups, aviso diario por Telegram vía n8n) | ⏳ |
-| S | Servicios: embudo de prospectos (✅ 0.5.0), cotizador (0.6.0), contratos y MRR (0.7.0), fuentes de oportunidades (0.8.0), sin contacto automatizado ([ADR 0003](docs/adr/0003-embudo-comercial-sin-contacto-automatizado.md)) | ⏳ |
+| S | Servicios: embudo de prospectos (✅ 0.5.0), cotizador (✅ 0.6.0), contratos y MRR (0.7.0), fuentes de oportunidades (0.8.0), sin contacto automatizado ([ADR 0003](docs/adr/0003-embudo-comercial-sin-contacto-automatizado.md)) | ⏳ |
 
 ## Arquitectura
 
@@ -53,18 +55,19 @@ ApplyOps/
 │   │   ├── scoring.py           # puntuar(): función pura, desglose explicable
 │   │   ├── puertos.py           # Protocol: FuenteOfertas, RepoOfertas
 │   │   ├── errores.py           # errores tipados; cada uno con su `codigo`
-│   │   └── servicios/           # embudo.py: Prospecto, Oportunidad, Etapa y TRANSICIONES · puertos.py
+│   │   └── servicios/           # embudo.py (etapas) · cotizacion.py (cotizar() puro) · puertos.py
 │   ├── application/
 │   │   ├── recolectar.py        # recorre fuentes, deduplica, puntúa y guarda; degrada por fuente
 │   │   ├── registrar_manual.py  # oferta copiada a mano; clave = hash de la URL sin rastreo
 │   │   ├── consultar.py         # bandeja priorizada y detalle
-│   │   └── servicios/embudo.py  # GestionarEmbudo: prospectos, oportunidades y cambios de etapa
+│   │   └── servicios/           # embudo.py (GestionarEmbudo) · cotizador.py (guardar y propuesta)
 │   ├── adapters/
 │   │   ├── inbound/api/         # routers FastAPI, esquemas (contrato), errores, correlation id
 │   │   ├── inbound/ui/          # NiceGUI: otro proceso, habla con la API por HTTP
 │   │   │   ├── cliente.py       # httpx asíncrono con timeout y errores tipados
 │   │   │   ├── vistas.py        # bandeja, detalle, carga manual y ajustes (ui.sub_pages)
 │   │   │   ├── vistas_embudo.py # kanban por etapa y detalle de oportunidad con historial
+│   │   │   ├── vista_cotizador.py # cotización en vivo, guardado y propuesta copiable
 │   │   │   ├── comunes.py       # piezas compartidas: pildora, tarjeta_error, Marcar
 │   │   │   ├── temas/           # paletas y pieles: Jaime (Mugiwara, Gear 5, Zoro, Eren) + Cian (portafolio)
 │   │   │   └── main.py          # composition root de la UI
@@ -73,11 +76,12 @@ ApplyOps/
 │   │       ├── http_resiliente.py   # timeout, reintento con backoff + jitter, errores tipados
 │   │       ├── repo_sqlalchemy.py   # repositorio idempotente
 │   │       ├── repo_embudo_sqlalchemy.py # prospectos y oportunidades; borrado real en cascada
+│   │       ├── catalogo_yaml.py     # carga y valida perfil/catalogo_servicios.yaml
 │   │       └── perfil_yaml.py       # carga y valida perfil/busqueda.yaml con Pydantic
 │   ├── infra/                   # settings, logs JSON, motor de BD, recolección programada
 │   └── main.py                  # composition root: único lugar que conoce las clases concretas
 ├── migrations/                  # Alembic; la URL sale de DATABASE_URL, nunca del .ini
-├── perfil/                      # busqueda.example.yaml versionado; el real no se versiona
+├── perfil/                      # busqueda y catalogo_servicios: .example versionados; los reales no
 ├── assets/temas/                # imágenes de los personajes: NO versionadas (derechos de autor)
 ├── scripts/                     # ci_local.ps1 (clon del CI) · importar_temas_jaime.ps1
 ├── tests/{unit,integration,ui}  # ui: NiceGUI simulado contra la API real sobre fakes
@@ -96,6 +100,7 @@ la UI no importa casos de uso, y los adaptadores no se hablan entre sí.
 ```bash
 cp .env.example .env    # y cambiar POSTGRES_PASSWORD (y UI_STORAGE_SECRET para recordar el tema)
 cp perfil/busqueda.example.yaml perfil/busqueda.yaml    # y ajustar tus criterios
+cp perfil/catalogo_servicios.example.yaml perfil/catalogo_servicios.yaml   # opcional: tus precios
 ./scripts/importar_temas_jaime.ps1                      # opcional: imágenes de los temas desde Jaime
 docker compose up -d --build --wait
 ```
@@ -143,6 +148,11 @@ python -m applyops.adapters.inbound.ui.main               # UI en :8080 (otra te
 | POST | `/oportunidades` | Abre una oportunidad en «identificado» para un prospecto existente; 201. |
 | GET | `/oportunidades/{id}` | Detalle con historial y `siguientes` (etapas a las que puede pasar). |
 | PATCH | `/oportunidades/{id}/etapa` | Registra el paso a otra etapa (`etapa`, `nota`; `motivo` obligatorio para «perdido»). |
+| GET | `/catalogo` | Paquetes, extras, planes de mantención, hitos de pago y tarifas. |
+| POST | `/cotizaciones/simular` | Cotiza sin guardar: `paquete`, `extras`, `plan`, `descuento_pct` (0–30). |
+| PUT | `/oportunidades/{id}/cotizacion` | Guarda la selección en la oportunidad; su monto estimado pasa a ser el total. |
+| GET | `/oportunidades/{id}/cotizacion` | La cotización guardada, recalculada con el catálogo vigente. |
+| GET | `/oportunidades/{id}/propuesta` | Borrador de propuesta en Markdown (`text/markdown`), para revisar y enviar a mano. |
 
 Todo error tiene la misma forma; el cliente distingue por `codigo`:
 
@@ -159,6 +169,8 @@ Todo error tiene la misma forma; el cliente distingue por `codigo`:
 | `prospecto_no_encontrado` / `oportunidad_no_encontrada` | 404 | El id del embudo no existe. |
 | `prospecto_invalido` | 422 | Empresa o título vacíos, o monto negativo. |
 | `transicion_invalida` | 409 | La etapa destino no está permitida desde la actual, o falta el motivo de pérdida. |
+| `cotizacion_invalida` | 422 | Paquete, extra o plan que no está en el catálogo. |
+| `cotizacion_no_guardada` | 404 | La oportunidad aún no tiene cotización. |
 | `ruta_no_encontrada` / `metodo_no_permitido` | 404 / 405 | La ruta o el método no existen. |
 | `error_interno` | 500 | Bug: el detalle va al log, nunca a la respuesta. |
 
@@ -177,6 +189,10 @@ Cada respuesta trae `X-Correlation-ID` (se respeta el que envíe el cliente) y l
   ganado o perdido) y un formulario para abrir prospecto y oportunidad de una vez. En el detalle se
   registra cada avance con una nota (perder pide el motivo), se ve el historial y se puede borrar el
   prospecto. Los botones solo ofrecen las etapas que la API permite.
+- **Cotizador:** paquete, extras, plan de mantención y descuento; el total, los pagos 40/40/20, las horas,
+  la **tarifa efectiva** (en amarillo bajo tu mínimo) y el primer año se recalculan en vivo. Desde una
+  oportunidad, «Guardar y ver propuesta» fija su monto y muestra la propuesta en Markdown para copiarla.
+  Los precios salen de `perfil/catalogo_servicios.yaml` (si no existe, el `.example`).
 - **Ajustes:** elegir tema (se recuerda por navegador) y ver el estado de la API y de la base.
 - **Temas** copiados de Jaime: 🏴‍☠️ Mugiwara y 🌞 Gear 5 (Luffy), ⚔️ Esmeralda (Zoro) y ⚡ Shingeki (Eren,
   por defecto). Las figuras y emblemas tienen derechos de autor y **no se versionan**:
@@ -212,6 +228,7 @@ ofertas cargadas a mano nunca vencen.
 | **`POSTGRES_PASSWORD`** | db, api | — | Clave de PostgreSQL en Docker Compose. |
 | **`DATABASE_URL`** | api | — (Compose la arma) | URL SQLAlchemy (`postgresql+psycopg://…`). |
 | `PERFIL_BUSQUEDA_PATH` | api | `perfil/busqueda.yaml` | Criterios de scoring; si no existe, usa el ejemplo y lo avisa. |
+| `CATALOGO_SERVICIOS_PATH` | api | `perfil/catalogo_servicios.yaml` | Precios del cotizador; si no existe, usa el ejemplo y lo avisa. |
 | `RECOLECCION_INTERVALO_HORAS` | api | `0` | Cada cuántas horas recolectar sola; `0` = solo manual. |
 | `HTTP_TIMEOUT_SEGUNDOS` | api | `15` | Timeout de cada llamada a una fuente. |
 | `HTTP_REINTENTOS` | api | `3` | Intentos ante 429/5xx/red (1–6). |
@@ -231,7 +248,7 @@ nuevo con Python 3.14 (el runner solo ve lo versionado):
 
 1. `ruff check` y `ruff format --check`.
 2. `mypy` estricto (con el plugin de Pydantic).
-3. `pytest` con cobertura mínima del **80 %**: hoy **252 tests, 97,9 %**, en ~19 s. En CI los de
+3. `pytest` con cobertura mínima del **80 %**: hoy **276 tests, 98 %**, en ~21 s. En CI los de
    integración corren contra **PostgreSQL 16** (`DATABASE_URL_TEST`); en local, contra SQLite si no está
    definida. El esquema de prueba se crea **con las migraciones**, y un test compara modelos y
    migraciones. Los de la UI usan el `User` simulado de NiceGUI hablando por `httpx.ASGITransport` con la
@@ -265,6 +282,9 @@ corrida con **0 nuevas** (idempotente).
 - **El embudo no contacta a nadie** ([ADR 0003](docs/adr/0003-embudo-comercial-sin-contacto-automatizado.md)):
   registra lo que la persona hizo y guarda datos mínimos del prospecto, con borrado real. El historial de
   etapas va en JSON dentro de la oportunidad (pocas filas, siempre se leen juntas).
+- **Cotizar es una función pura, como puntuar.** `cotizar(catalogo, seleccion)` da siempre lo mismo y avisa
+  si la tarifa efectiva (total / horas en el peor caso) cae bajo tu mínimo. La oportunidad guarda la
+  selección, no los montos: se recalcula con el catálogo vigente (la propuesta enviada es la que vale).
 - **Hexagonal desde el día uno.** Cada fuente es un adaptador detrás del mismo puerto: agregar una no
   toca el scoring ni la API, y los casos de uso se testean con fakes, sin red.
 
@@ -277,4 +297,4 @@ Backend Engineer → SRE | Python · Django · Kubernetes · Terraform · CI/CD
 - Portafolio: [nicolasandrescl.github.io](https://nicolasandrescl.github.io/)
 - Correo: [nicolas.cano.leal@gmail.com](mailto:nicolas.cano.leal@gmail.com)
 
-ApplyOps v0.5.0 · 29 de noviembre de 2026
+ApplyOps v0.6.0 · 29 de noviembre de 2026

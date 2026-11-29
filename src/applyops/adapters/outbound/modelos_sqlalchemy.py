@@ -87,6 +87,8 @@ class OportunidadFila(Base):
     monto_estimado_usd: Mapped[int | None] = mapped_column(Integer)
     motivo_perdida: Mapped[str | None] = mapped_column(String(500))
     historial: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    # Selección de la última cotización (paquete, extras, plan, descuento). None = sin cotizar.
+    cotizacion: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     creada_en: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     actualizada_en: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 

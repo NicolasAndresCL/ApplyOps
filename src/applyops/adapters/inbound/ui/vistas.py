@@ -1,6 +1,7 @@
 """Vistas NiceGUI de ApplyOps: bandeja, detalle, carga manual, embudo y ajustes.
 
-El embudo comercial (`/embudo`, `/embudo/{id}`) vive en `vistas_embudo.py`; las
+El embudo comercial (`/embudo`, `/embudo/{id}`) vive en `vistas_embudo.py`, el
+cotizador (`/cotizador`, `/cotizador/{id}`) en `vista_cotizador.py`; las
 piezas compartidas (`Marcar`, `pildora`, `tarjeta_error`), en `comunes.py`.
 
 `construir_raiz(cliente, assets)` devuelve la función raíz que recibe `ui.run`:
@@ -26,6 +27,7 @@ from nicegui import app, ui
 from applyops.adapters.inbound.ui import temas
 from applyops.adapters.inbound.ui.cliente import ApiNoDisponibleError, ApiRechazoError, ClienteApi
 from applyops.adapters.inbound.ui.comunes import Marcar, pildora, tarjeta_error
+from applyops.adapters.inbound.ui.vista_cotizador import vista_cotizador
 from applyops.adapters.inbound.ui.vistas_embudo import vista_embudo, vista_oportunidad
 
 logger = logging.getLogger(__name__)
@@ -62,6 +64,7 @@ NAV = (
     ("/", "inbox", "Bandeja"),
     ("/nueva", "add_link", "Cargar oferta"),
     ("/embudo", "view_kanban", "Embudo"),
+    ("/cotizador", "request_quote", "Cotizador"),
     ("/ajustes", "palette", "Ajustes"),
 )
 
@@ -181,6 +184,8 @@ def construir_raiz(cliente: ClienteApi, assets: temas.AssetsTema) -> Callable[[]
                     "/nueva": vista_nueva,
                     "/embudo": vista_embudo,
                     "/embudo/{id}": vista_oportunidad,
+                    "/cotizador": vista_cotizador,
+                    "/cotizador/{id}": vista_cotizador,
                     "/ajustes": vista_ajustes,
                 },
                 data={"cliente": cliente, "marcar": marcar, "assets": assets},
