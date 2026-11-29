@@ -35,6 +35,7 @@ siempre lo da una persona ([ADR 0001](docs/adr/0001-fuentes-legitimas-y-clic-hum
 | 4 | Seguimiento: estados, historial, recordatorios, resumen semanal | ⏳ |
 | 5 | Más fuentes y ATS de empresas objetivo, circuit breaker, métricas | ⏳ |
 | 6 | Despliegue en el VPS (Traefik, backups, aviso diario por Telegram vía n8n) | ⏳ |
+| S | Servicios: embudo de prospectos (0.5.0), cotizador (0.6.0), contratos y MRR (0.7.0), fuentes de oportunidades (0.8.0), sin contacto automatizado ([ADR 0003](docs/adr/0003-embudo-comercial-sin-contacto-automatizado.md)) | ⏳ |
 
 ## Arquitectura
 
@@ -70,7 +71,7 @@ ApplyOps/
 ├── assets/temas/                # imágenes de los personajes: NO versionadas (derechos de autor)
 ├── scripts/                     # ci_local.ps1 (clon del CI) · importar_temas_jaime.ps1
 ├── tests/{unit,integration,ui}  # ui: NiceGUI simulado contra la API real sobre fakes
-├── docs/adr/                    # 0001 fuentes legítimas y clic humano · 0002 scoring explicable
+├── docs/adr/                    # 0001 fuentes legítimas y clic humano · 0002 scoring explicable · 0003 embudo sin contacto automatizado
 ├── docs/runbooks/               # fuente-sin-datos
 ├── Dockerfile                   # multi-stage, no-root, HEALTHCHECK a /health
 └── docker-compose.yml           # api + PostgreSQL 16 con healthcheck; migra al arrancar

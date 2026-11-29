@@ -6,6 +6,11 @@ Todos los cambios relevantes de ApplyOps. Formato
 
 ## [Sin publicar]
 
+### Documentación
+- (patch) ADR 0003: el módulo Servicios (embudo comercial para vender apps llave en mano) no envía mensajes,
+  propuestas ni postulaciones por su cuenta; oportunidades solo de APIs públicas o carga manual; datos
+  mínimos del prospecto y nada fuera de localhost sin autenticación. README suma la fila del módulo.
+
 ## [0.4.0] — 2026-11-25
 
 Filtro por idioma y tema Cian, a partir de la primera prueba de la UI con datos reales.
