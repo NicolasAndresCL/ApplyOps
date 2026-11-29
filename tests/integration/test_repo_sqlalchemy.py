@@ -5,6 +5,7 @@ Refactor: Nicolás Cano Leal / Fecha: 2026-11-25
 
 from __future__ import annotations
 
+import os
 import time
 from dataclasses import replace
 from datetime import timedelta
@@ -12,7 +13,8 @@ from datetime import timedelta
 import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
-from sqlalchemy import Engine
+from sqlalchemy import Engine, text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from applyops.adapters.outbound.modelos_sqlalchemy import Base
@@ -134,6 +136,36 @@ def test_no_disponible_si_la_base_no_responde_y_sin_colgarse() -> None:
     assert repo.disponible() is False
     assert time.monotonic() - inicio < 15
     motor.dispose()
+
+
+@pytest.mark.skipif(
+    not os.environ.get("DATABASE_URL_TEST", "").startswith("postgresql"),
+    reason="statement_timeout es de PostgreSQL (corre en CI)",
+)
+def test_consulta_trabada_se_corta_por_statement_timeout() -> None:
+    motor = crear_motor(os.environ["DATABASE_URL_TEST"], timeout_consulta_ms=200)
+    inicio = time.monotonic()
+    try:
+        with pytest.raises(OperationalError, match="statement timeout"), motor.connect() as c:
+            c.execute(text("SELECT pg_sleep(5)"))
+    finally:
+        motor.dispose()
+    assert time.monotonic() - inicio < 3
+
+
+def test_motor_pasa_los_timeouts_solo_a_postgresql(monkeypatch: pytest.MonkeyPatch) -> None:
+    capturado: dict[str, object] = {}
+    monkeypatch.setattr(
+        "applyops.infra.db.create_engine", lambda url, **kw: capturado.update(kw["connect_args"])
+    )
+    crear_motor("postgresql+psycopg://x:x@h/x", timeout_conexion_s=3, timeout_consulta_ms=900)
+    assert capturado == {"connect_timeout": 3, "options": "-c statement_timeout=900"}
+    capturado.clear()
+    crear_motor("postgresql+psycopg://x:x@h/x", timeout_consulta_ms=None)
+    assert "options" not in capturado
+    capturado.clear()
+    crear_motor("sqlite+pysqlite:///:memory:")
+    assert capturado == {}
 
 
 def test_marcar_vencidas_y_revivir(repo: RepoOfertasSqlAlchemy) -> None:
