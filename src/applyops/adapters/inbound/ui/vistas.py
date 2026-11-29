@@ -1,4 +1,7 @@
-"""Vistas NiceGUI de ApplyOps: bandeja, detalle, carga manual y ajustes.
+"""Vistas NiceGUI de ApplyOps: bandeja, detalle, carga manual, embudo y ajustes.
+
+El embudo comercial (`/embudo`, `/embudo/{id}`) vive en `vistas_embudo.py`; las
+piezas compartidas (`Marcar`, `pildora`, `tarjeta_error`), en `comunes.py`.
 
 `construir_raiz(cliente, assets)` devuelve la función raíz que recibe `ui.run`:
 arma el layout (sidebar + header con los temas de Jaime) y enruta con
@@ -10,18 +13,20 @@ parámetro; `marcar` es propio de cada cliente (resalta el menú y fija el títu
 La UI no decide nada de negocio: todo sale de la API por `ClienteApi`. Ningún
 botón postula: «Abrir la oferta» lleva al portal y el clic final es humano.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-11-25
+Refactor: Nicolás Cano Leal / Fecha: 2026-11-29
 """
 
 import json
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 from typing import Any
 
 from nicegui import app, ui
 
 from applyops.adapters.inbound.ui import temas
 from applyops.adapters.inbound.ui.cliente import ApiNoDisponibleError, ApiRechazoError, ClienteApi
+from applyops.adapters.inbound.ui.comunes import Marcar, pildora, tarjeta_error
+from applyops.adapters.inbound.ui.vistas_embudo import vista_embudo, vista_oportunidad
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +61,7 @@ UMBRAL_MEDIO = 50
 NAV = (
     ("/", "inbox", "Bandeja"),
     ("/nueva", "add_link", "Cargar oferta"),
+    ("/embudo", "view_kanban", "Embudo"),
     ("/ajustes", "palette", "Ajustes"),
 )
 
@@ -173,22 +179,14 @@ def construir_raiz(cliente: ClienteApi, assets: temas.AssetsTema) -> Callable[[]
                     "/": vista_bandeja,
                     "/oferta/{clave}": vista_detalle,
                     "/nueva": vista_nueva,
+                    "/embudo": vista_embudo,
+                    "/embudo/{id}": vista_oportunidad,
                     "/ajustes": vista_ajustes,
                 },
                 data={"cliente": cliente, "marcar": marcar, "assets": assets},
             ).classes("w-full")
 
     return raiz
-
-
-Marcar = Callable[[str | None, str], None]
-
-
-def pildora(texto: str, icono: str) -> None:
-    """Dato corto con icono, neutro: legible con cualquier acento (en Gear 5 es casi blanco)."""
-    with ui.row().classes("ao-pildora items-center no-wrap gap-1"):
-        ui.icon(icono, size="16px").classes("ao-accent")
-        ui.label(texto)
 
 
 def aplicar_colores(clave: str) -> None:
@@ -198,13 +196,6 @@ def aplicar_colores(clave: str) -> None:
         primary=p["accent"], secondary=p["accent2"], accent=p["accent2"], dark=p["bg"],
         positive=p["success"], negative=p["error"], warning=p["warning"], info=p["accent2"],
     )  # fmt: skip
-
-
-def tarjeta_error(mensaje: str, reintentar: Callable[[], Awaitable[None]]) -> None:
-    with ui.card().classes("ao-card w-full q-pa-lg"):
-        ui.label("No se pudo hablar con la API").classes("text-h6")
-        ui.label(mensaje).classes("ao-dim")
-        ui.button("Reintentar", icon="refresh", on_click=reintentar).classes("ao-btn")
 
 
 async def vista_bandeja(cliente: ClienteApi, marcar: Marcar) -> None:

@@ -2,14 +2,16 @@
 
 Implementan el contrato del puerto (no mockean la implementación): si un caso
 de uso funciona con estos fakes, funciona con cualquier adaptador que cumpla
-el mismo contrato.
+el mismo contrato. Desde la 0.5.0 incluye el repositorio del embudo comercial
+y un generador de ids secuenciales.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-11-25
+Refactor: Nicolás Cano Leal / Fecha: 2026-11-29
 """
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+import itertools
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
@@ -18,11 +20,18 @@ from applyops.adapters.inbound.api.contenedor import Contenedor
 from applyops.application.consultar import ConsultarOfertas
 from applyops.application.recolectar import RecolectarOfertas
 from applyops.application.registrar_manual import RegistrarOfertaManual
-from applyops.domain.errores import FuenteNoDisponibleError, OfertaNoEncontradaError
+from applyops.application.servicios.embudo import GestionarEmbudo
+from applyops.domain.errores import (
+    FuenteNoDisponibleError,
+    OfertaNoEncontradaError,
+    OportunidadNoEncontradaError,
+    ProspectoNoEncontradoError,
+)
 from applyops.domain.oferta import Modalidad, Oferta, Seniority
 from applyops.domain.perfil import PerfilBusqueda, Skill
 from applyops.domain.puertos import FiltroOfertas, FuenteOfertas, ResultadoBusqueda
 from applyops.domain.scoring import OfertaPuntuada
+from applyops.domain.servicios.embudo import Etapa, Oportunidad, Prospecto
 
 AHORA = datetime(2026, 11, 25, 12, 0, tzinfo=UTC)
 
@@ -82,6 +91,7 @@ def contenedor_de_prueba(
     fuentes: Sequence[FuenteOfertas] = (),
     recolectar: RecolectarOfertas | None = None,
     perfil: PerfilBusqueda | None = None,
+    repo_embudo: RepoEmbudoEnMemoria | None = None,
 ) -> Contenedor:
     """Contenedor completo de la API sobre fakes; el reloj queda fijo en `AHORA`."""
     perfil = perfil or un_perfil()
@@ -90,7 +100,57 @@ def contenedor_de_prueba(
         consultar=ConsultarOfertas(repo),
         registrar=RegistrarOfertaManual(repo, perfil, reloj=lambda: AHORA),
         repo=repo,
+        embudo=GestionarEmbudo(
+            repo_embudo if repo_embudo is not None else RepoEmbudoEnMemoria(),
+            reloj=lambda: AHORA,
+            generar_id=ids_secuenciales(),
+        ),
     )
+
+
+def ids_secuenciales(prefijo: str = "id") -> Callable[[], str]:
+    """Generador de ids predecibles (`id1`, `id2`…) para tests."""
+    contador = itertools.count(1)
+    return lambda: f"{prefijo}{next(contador)}"
+
+
+class RepoEmbudoEnMemoria:
+    """Misma semántica que `RepoEmbudoSqlAlchemy`: upsert por id, borrado en cascada."""
+
+    def __init__(self) -> None:
+        self.prospectos: dict[str, Prospecto] = {}
+        self.oportunidades: dict[str, Oportunidad] = {}
+
+    def guardar_prospecto(self, prospecto: Prospecto) -> None:
+        self.prospectos[prospecto.id] = prospecto
+
+    def obtener_prospecto(self, id: str) -> Prospecto:
+        try:
+            return self.prospectos[id]
+        except KeyError:
+            raise ProspectoNoEncontradoError(id) from None
+
+    def listar_prospectos(self) -> list[Prospecto]:
+        return sorted(self.prospectos.values(), key=lambda p: (-p.creado_en.timestamp(), p.id))
+
+    def borrar_prospecto(self, id: str) -> None:
+        if id not in self.prospectos:
+            raise ProspectoNoEncontradoError(id)
+        del self.prospectos[id]
+        self.oportunidades = {k: o for k, o in self.oportunidades.items() if o.prospecto_id != id}
+
+    def guardar_oportunidad(self, oportunidad: Oportunidad) -> None:
+        self.oportunidades[oportunidad.id] = oportunidad
+
+    def obtener_oportunidad(self, id: str) -> Oportunidad:
+        try:
+            return self.oportunidades[id]
+        except KeyError:
+            raise OportunidadNoEncontradaError(id) from None
+
+    def listar_oportunidades(self, etapa: Etapa | None = None) -> list[Oportunidad]:
+        filas = [o for o in self.oportunidades.values() if etapa is None or o.etapa is etapa]
+        return sorted(filas, key=lambda o: (-o.actualizada_en.timestamp(), o.id))
 
 
 class FuenteFalsa:

@@ -4,7 +4,10 @@ Se separan de las dataclasses del dominio a propósito: el dominio puede
 cambiar por dentro sin romper a los clientes (la UI NiceGUI, n8n), y un cambio
 acá es un cambio de contrato que se versiona.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-11-25
+Desde la 0.5.0 incluye el contrato del embudo comercial (prospectos y
+oportunidades con sus etapas siguientes e historial).
+
+Refactor: Nicolás Cano Leal / Fecha: 2026-11-29
 """
 
 from __future__ import annotations
@@ -16,8 +19,10 @@ from pydantic import BaseModel, Field
 
 from applyops.application.recolectar import ResumenRecoleccion
 from applyops.application.registrar_manual import DatosOfertaManual
+from applyops.application.servicios.embudo import DatosProspecto, OportunidadConProspecto
 from applyops.domain.oferta import Modalidad, Seniority
 from applyops.domain.scoring import OfertaPuntuada
+from applyops.domain.servicios.embudo import ORDEN_ETAPAS, Canal, Etapa, Prospecto
 
 
 class OfertaManualEntrada(BaseModel):
@@ -150,6 +155,107 @@ class ResumenRecoleccionSalida(BaseModel):
                 )
                 for x in r.resultados
             ],
+        )
+
+
+class ProspectoEntrada(BaseModel):
+    """Empresa y contacto comercial. Solo datos de trabajo (ADR 0003)."""
+
+    empresa: str = Field(min_length=1, max_length=200)
+    canal: Canal = Canal.OTRO
+    contacto: str = Field(default="", max_length=200)
+    cargo: str = Field(default="", max_length=200)
+    rubro: str = Field(default="", max_length=100)
+    pais: str = Field(default="Chile", max_length=60)
+    medio_contacto: str = Field(default="", max_length=300)
+    notas: str = Field(default="", max_length=5_000)
+
+    def a_datos(self) -> DatosProspecto:
+        return DatosProspecto(**self.model_dump())
+
+
+class ProspectoSalida(BaseModel):
+    id: str
+    empresa: str
+    canal: str
+    contacto: str
+    cargo: str
+    rubro: str
+    pais: str
+    medio_contacto: str
+    notas: str
+    creado_en: datetime
+
+    @classmethod
+    def desde(cls, p: Prospecto) -> ProspectoSalida:
+        return cls(
+            id=p.id,
+            empresa=p.empresa,
+            canal=p.canal.value,
+            contacto=p.contacto,
+            cargo=p.cargo,
+            rubro=p.rubro,
+            pais=p.pais,
+            medio_contacto=p.medio_contacto,
+            notas=p.notas,
+            creado_en=p.creado_en,
+        )
+
+
+class OportunidadEntrada(BaseModel):
+    prospecto_id: str = Field(min_length=1, max_length=32)
+    titulo: str = Field(min_length=2, max_length=300)
+    monto_estimado_usd: int | None = Field(default=None, ge=0, le=1_000_000)
+
+
+class CambioEtapaEntrada(BaseModel):
+    """Paso a otra etapa. `motivo` es obligatorio al pasar a «perdido»."""
+
+    etapa: Etapa
+    motivo: str | None = Field(default=None, max_length=500)
+    nota: str = Field(default="", max_length=1_000)
+
+
+class CambioEtapaSalida(BaseModel):
+    desde: str
+    hacia: str
+    momento: datetime
+    nota: str
+
+
+class OportunidadSalida(BaseModel):
+    """Oportunidad con su prospecto y las etapas a las que puede pasar (la UI no las deduce)."""
+
+    id: str
+    titulo: str
+    etapa: str
+    siguientes: list[str]
+    monto_estimado_usd: int | None
+    motivo_perdida: str | None
+    creada_en: datetime
+    actualizada_en: datetime
+    historial: list[CambioEtapaSalida]
+    prospecto: ProspectoSalida
+
+    @classmethod
+    def desde(cls, x: OportunidadConProspecto) -> OportunidadSalida:
+        o = x.oportunidad
+        return cls(
+            id=o.id,
+            titulo=o.titulo,
+            etapa=o.etapa.value,
+            siguientes=[e.value for e in ORDEN_ETAPAS if e in o.siguientes],
+            monto_estimado_usd=o.monto_estimado_usd,
+            motivo_perdida=o.motivo_perdida,
+            creada_en=o.creada_en,
+            actualizada_en=o.actualizada_en,
+            historial=[
+                CambioEtapaSalida(
+                    desde=c.desde.value, hacia=c.hacia.value, momento=c.momento, nota=c.nota
+                )
+                for c in o.historial
+            ],
+            prospecto=ProspectoSalida.desde(x.prospecto),
         )
 
 

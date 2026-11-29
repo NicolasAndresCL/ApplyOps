@@ -4,9 +4,10 @@ Todo error sale con la misma forma `{"error": {"codigo", "mensaje"}}`, incluidos
 los 404/405 de rutas y los 422 de validación de FastAPI; el cliente distingue
 por `codigo`, no parseando el mensaje. Todo 500 —un bug, o un error de dominio
 sin código HTTP asignado— responde un mensaje genérico y deja el detalle solo
-en el log.
+en el log. Incluye los errores del embudo (404 de prospecto u oportunidad, 409
+de transición de etapa no permitida).
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-11-25
+Refactor: Nicolás Cano Leal / Fecha: 2026-11-29
 """
 
 from __future__ import annotations
@@ -22,7 +23,11 @@ from applyops.domain.errores import (
     ApplyOpsError,
     OfertaInvalidaError,
     OfertaNoEncontradaError,
+    OportunidadNoEncontradaError,
+    ProspectoInvalidoError,
+    ProspectoNoEncontradoError,
     RecoleccionEnCursoError,
+    TransicionInvalidaError,
 )
 
 logger = logging.getLogger(__name__)
@@ -31,6 +36,10 @@ ESTADOS: dict[type[ApplyOpsError], int] = {
     OfertaNoEncontradaError: 404,
     RecoleccionEnCursoError: 409,
     OfertaInvalidaError: 422,  # p. ej. sueldo mínimo mayor que el máximo
+    ProspectoNoEncontradoError: 404,
+    OportunidadNoEncontradaError: 404,
+    ProspectoInvalidoError: 422,
+    TransicionInvalidaError: 409,  # el paso choca con la etapa actual
 }
 
 

@@ -4,7 +4,10 @@ Cada error es distinguible por el llamador: la API los traduce a un código HTTP
 en un handler central (uno por tipo) y la recolección decide si degradar o
 cortar según el tipo, sin inspeccionar mensajes.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-11-25
+Desde la 0.5.0 suma los errores del embudo comercial (prospectos, oportunidades
+y transiciones de etapa).
+
+Refactor: Nicolás Cano Leal / Fecha: 2026-11-29
 """
 
 from __future__ import annotations
@@ -60,3 +63,41 @@ class RecoleccionEnCursoError(ApplyOpsError):
 
     def __init__(self) -> None:
         super().__init__("Ya hay una recolección en curso; espera a que termine")
+
+
+class ProspectoInvalidoError(ApplyOpsError):
+    """Un prospecto u oportunidad viola una invariante (empresa vacía, monto negativo…)."""
+
+    codigo = "prospecto_invalido"
+
+
+class ProspectoNoEncontradoError(ApplyOpsError):
+    """No existe un prospecto con ese id."""
+
+    codigo = "prospecto_no_encontrado"
+
+    def __init__(self, id: str) -> None:
+        super().__init__(f"No existe el prospecto {id!r}")
+        self.id = id
+
+
+class OportunidadNoEncontradaError(ApplyOpsError):
+    """No existe una oportunidad con ese id."""
+
+    codigo = "oportunidad_no_encontrada"
+
+    def __init__(self, id: str) -> None:
+        super().__init__(f"No existe la oportunidad {id!r}")
+        self.id = id
+
+
+class TransicionInvalidaError(ApplyOpsError):
+    """La oportunidad no puede pasar a esa etapa (o le falta lo que el paso exige)."""
+
+    codigo = "transicion_invalida"
+
+    def __init__(self, desde: str, hacia: str, motivo: str = "") -> None:
+        detalle = f": {motivo}" if motivo else ""
+        super().__init__(f"No se puede pasar de «{desde}» a «{hacia}»{detalle}")
+        self.desde = desde
+        self.hacia = hacia

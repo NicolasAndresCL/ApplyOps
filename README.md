@@ -1,13 +1,13 @@
 # ApplyOps — búsqueda de trabajo continua, dirigida y con el clic final humano
 
 [![CI](https://github.com/NicolasAndresCL/ApplyOps/actions/workflows/ci.yml/badge.svg)](https://github.com/NicolasAndresCL/ApplyOps/actions/workflows/ci.yml)
-![Versión](https://img.shields.io/badge/versi%C3%B3n-0.4.0-blue)
+![Versión](https://img.shields.io/badge/versi%C3%B3n-0.5.0-blue)
 ![Python](https://img.shields.io/badge/python-3.14-3776AB)
 
 | | |
 |---|---|
-| **Versión** | 0.4.0 |
-| **Fecha** | 25 de noviembre de 2026 |
+| **Versión** | 0.5.0 |
+| **Fecha** | 29 de noviembre de 2026 |
 | **Autor** | [Nicolás Andrés Cano Leal](#autor) |
 
 ApplyOps automatiza **lo que conviene automatizar** de una búsqueda de trabajo: **recolectar ofertas**
@@ -15,6 +15,11 @@ de fuentes con API pública, **puntuarlas contra el perfil** (stack, sueldo, mod
 idioma) con un desglose que explica cada punto, **generar CV y carta adaptados** a cada una y **llevar
 el seguimiento** (postulada, entrevista, respuesta). Lo que **no** hace es postular: el clic final
 siempre lo da una persona ([ADR 0001](docs/adr/0001-fuentes-legitimas-y-clic-humano.md)).
+
+Desde la 0.5.0 también sirve para **vender servicios** (apps llave en mano con mantención): un
+**embudo comercial** registra prospectos y oportunidades y las lleva de «identificado» a «ganado» o
+«perdido». Tampoco ahí contacta a nadie: anota lo que hiciste
+([ADR 0003](docs/adr/0003-embudo-comercial-sin-contacto-automatizado.md)).
 
 - **Backend:** FastAPI, arquitectura hexagonal (dominio puro, puertos y adaptadores).
 - **Persistencia:** PostgreSQL 16 con SQLAlchemy 2 y migraciones Alembic.
@@ -35,6 +40,7 @@ siempre lo da una persona ([ADR 0001](docs/adr/0001-fuentes-legitimas-y-clic-hum
 | 4 | Seguimiento: estados, historial, recordatorios, resumen semanal | ⏳ |
 | 5 | Más fuentes y ATS de empresas objetivo, circuit breaker, métricas | ⏳ |
 | 6 | Despliegue en el VPS (Traefik, backups, aviso diario por Telegram vía n8n) | ⏳ |
+| S | Servicios: embudo de prospectos (✅ 0.5.0), cotizador (0.6.0), contratos y MRR (0.7.0), fuentes de oportunidades (0.8.0), sin contacto automatizado ([ADR 0003](docs/adr/0003-embudo-comercial-sin-contacto-automatizado.md)) | ⏳ |
 
 ## Arquitectura
 
@@ -46,22 +52,27 @@ ApplyOps/
 │   │   ├── perfil.py            # criterios de búsqueda y pesos (deben sumar 100)
 │   │   ├── scoring.py           # puntuar(): función pura, desglose explicable
 │   │   ├── puertos.py           # Protocol: FuenteOfertas, RepoOfertas
-│   │   └── errores.py           # errores tipados; cada uno con su `codigo`
+│   │   ├── errores.py           # errores tipados; cada uno con su `codigo`
+│   │   └── servicios/           # embudo.py: Prospecto, Oportunidad, Etapa y TRANSICIONES · puertos.py
 │   ├── application/
 │   │   ├── recolectar.py        # recorre fuentes, deduplica, puntúa y guarda; degrada por fuente
 │   │   ├── registrar_manual.py  # oferta copiada a mano; clave = hash de la URL sin rastreo
-│   │   └── consultar.py         # bandeja priorizada y detalle
+│   │   ├── consultar.py         # bandeja priorizada y detalle
+│   │   └── servicios/embudo.py  # GestionarEmbudo: prospectos, oportunidades y cambios de etapa
 │   ├── adapters/
 │   │   ├── inbound/api/         # routers FastAPI, esquemas (contrato), errores, correlation id
 │   │   ├── inbound/ui/          # NiceGUI: otro proceso, habla con la API por HTTP
 │   │   │   ├── cliente.py       # httpx asíncrono con timeout y errores tipados
 │   │   │   ├── vistas.py        # bandeja, detalle, carga manual y ajustes (ui.sub_pages)
+│   │   │   ├── vistas_embudo.py # kanban por etapa y detalle de oportunidad con historial
+│   │   │   ├── comunes.py       # piezas compartidas: pildora, tarjeta_error, Marcar
 │   │   │   ├── temas/           # paletas y pieles: Jaime (Mugiwara, Gear 5, Zoro, Eren) + Cian (portafolio)
 │   │   │   └── main.py          # composition root de la UI
 │   │   └── outbound/
 │   │       ├── getonboard.py        # adaptador Get on Board (contrato verificado con fixtures reales)
 │   │       ├── http_resiliente.py   # timeout, reintento con backoff + jitter, errores tipados
 │   │       ├── repo_sqlalchemy.py   # repositorio idempotente
+│   │       ├── repo_embudo_sqlalchemy.py # prospectos y oportunidades; borrado real en cascada
 │   │       └── perfil_yaml.py       # carga y valida perfil/busqueda.yaml con Pydantic
 │   ├── infra/                   # settings, logs JSON, motor de BD, recolección programada
 │   └── main.py                  # composition root: único lugar que conoce las clases concretas
@@ -70,7 +81,7 @@ ApplyOps/
 ├── assets/temas/                # imágenes de los personajes: NO versionadas (derechos de autor)
 ├── scripts/                     # ci_local.ps1 (clon del CI) · importar_temas_jaime.ps1
 ├── tests/{unit,integration,ui}  # ui: NiceGUI simulado contra la API real sobre fakes
-├── docs/adr/                    # 0001 fuentes legítimas y clic humano · 0002 scoring explicable
+├── docs/adr/                    # 0001 fuentes legítimas y clic humano · 0002 scoring explicable · 0003 embudo sin contacto automatizado
 ├── docs/runbooks/               # fuente-sin-datos
 ├── Dockerfile                   # multi-stage, no-root, HEALTHCHECK a /health
 └── docker-compose.yml           # api + PostgreSQL 16 con healthcheck; migra al arrancar
@@ -126,6 +137,12 @@ python -m applyops.adapters.inbound.ui.main               # UI en :8080 (otra te
 | GET | `/ofertas/{clave}` | Detalle con descripción y desglose del puntaje. |
 | POST | `/ofertas` | Carga a mano una oferta (LinkedIn, Indeed…); 201 con la oferta puntuada. La misma URL actualiza. |
 | POST | `/recolecciones` | Recolecta de todas las fuentes y devuelve el resumen por fuente. |
+| GET / POST | `/prospectos` | Lista (más recientes primero) o registra un prospecto: empresa, canal y contacto comercial. |
+| DELETE | `/prospectos/{id}` | Borrado real del prospecto y sus oportunidades (solicitud de supresión); 204. |
+| GET | `/oportunidades` | Embudo con su prospecto; query `etapa` para una sola columna. |
+| POST | `/oportunidades` | Abre una oportunidad en «identificado» para un prospecto existente; 201. |
+| GET | `/oportunidades/{id}` | Detalle con historial y `siguientes` (etapas a las que puede pasar). |
+| PATCH | `/oportunidades/{id}/etapa` | Registra el paso a otra etapa (`etapa`, `nota`; `motivo` obligatorio para «perdido»). |
 
 Todo error tiene la misma forma; el cliente distingue por `codigo`:
 
@@ -139,6 +156,9 @@ Todo error tiene la misma forma; el cliente distingue por `codigo`:
 | `recoleccion_en_curso` | 409 | Ya hay una recolección corriendo (manual o programada). |
 | `entrada_invalida` | 422 | El cuerpo no cumple el esquema (URL mal formada, campo faltante…). |
 | `oferta_invalida` | 422 | Los datos violan una regla de la oferta (sueldo mínimo mayor que el máximo). |
+| `prospecto_no_encontrado` / `oportunidad_no_encontrada` | 404 | El id del embudo no existe. |
+| `prospecto_invalido` | 422 | Empresa o título vacíos, o monto negativo. |
+| `transicion_invalida` | 409 | La etapa destino no está permitida desde la actual, o falta el motivo de pérdida. |
 | `ruta_no_encontrada` / `metodo_no_permitido` | 404 / 405 | La ruta o el método no existen. |
 | `error_interno` | 500 | Bug: el detalle va al log, nunca a la respuesta. |
 
@@ -153,6 +173,10 @@ Cada respuesta trae `X-Correlation-ID` (se respeta el que envíe el cliente) y l
   explicación) y **Abrir la oferta para postular**, que lleva al portal: el clic final es tuyo.
 - **Cargar oferta:** formulario para ofertas de portales sin API; la API la puntúa igual que a las
   recolectadas.
+- **Embudo:** kanban con una columna por etapa (identificado → contactado → reunión → propuesta →
+  ganado o perdido) y un formulario para abrir prospecto y oportunidad de una vez. En el detalle se
+  registra cada avance con una nota (perder pide el motivo), se ve el historial y se puede borrar el
+  prospecto. Los botones solo ofrecen las etapas que la API permite.
 - **Ajustes:** elegir tema (se recuerda por navegador) y ver el estado de la API y de la base.
 - **Temas** copiados de Jaime: 🏴‍☠️ Mugiwara y 🌞 Gear 5 (Luffy), ⚔️ Esmeralda (Zoro) y ⚡ Shingeki (Eren,
   por defecto). Las figuras y emblemas tienen derechos de autor y **no se versionan**:
@@ -207,7 +231,7 @@ nuevo con Python 3.14 (el runner solo ve lo versionado):
 
 1. `ruff check` y `ruff format --check`.
 2. `mypy` estricto (con el plugin de Pydantic).
-3. `pytest` con cobertura mínima del **80 %**: hoy **221 tests, 98,4 %**, en ~14 s. En CI los de
+3. `pytest` con cobertura mínima del **80 %**: hoy **252 tests, 97,9 %**, en ~19 s. En CI los de
    integración corren contra **PostgreSQL 16** (`DATABASE_URL_TEST`); en local, contra SQLite si no está
    definida. El esquema de prueba se crea **con las migraciones**, y un test compara modelos y
    migraciones. Los de la UI usan el `User` simulado de NiceGUI hablando por `httpx.ASGITransport` con la
@@ -238,6 +262,9 @@ corrida con **0 nuevas** (idempotente).
   sirve a n8n o a otro front, y la UI se puede reemplazar sin tocar el dominio.
 - **Las imágenes con derechos de autor no entran al repo.** Los temas versionan sus colores y su CSS;
   las figuras se importan en local y, si faltan, el tema degrada a su paleta.
+- **El embudo no contacta a nadie** ([ADR 0003](docs/adr/0003-embudo-comercial-sin-contacto-automatizado.md)):
+  registra lo que la persona hizo y guarda datos mínimos del prospecto, con borrado real. El historial de
+  etapas va en JSON dentro de la oportunidad (pocas filas, siempre se leen juntas).
 - **Hexagonal desde el día uno.** Cada fuente es un adaptador detrás del mismo puerto: agregar una no
   toca el scoring ni la API, y los casos de uso se testean con fakes, sin red.
 
@@ -250,4 +277,4 @@ Backend Engineer → SRE | Python · Django · Kubernetes · Terraform · CI/CD
 - Portafolio: [nicolasandrescl.github.io](https://nicolasandrescl.github.io/)
 - Correo: [nicolas.cano.leal@gmail.com](mailto:nicolas.cano.leal@gmail.com)
 
-ApplyOps v0.4.0 · 25 de noviembre de 2026
+ApplyOps v0.5.0 · 29 de noviembre de 2026
