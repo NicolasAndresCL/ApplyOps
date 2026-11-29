@@ -5,13 +5,15 @@ cambiar por dentro sin romper a los clientes (la UI NiceGUI, n8n), y un cambio
 acá es un cambio de contrato que se versiona.
 
 Desde la 0.5.0 incluye el contrato del embudo comercial (prospectos y
-oportunidades con sus etapas siguientes e historial).
+oportunidades con sus etapas siguientes e historial) y desde la 0.6.0 el del
+cotizador (catálogo, selección y cotización explicada).
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-11-29
 """
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from datetime import datetime
 from typing import Literal
 
@@ -22,6 +24,12 @@ from applyops.application.registrar_manual import DatosOfertaManual
 from applyops.application.servicios.embudo import DatosProspecto, OportunidadConProspecto
 from applyops.domain.oferta import Modalidad, Seniority
 from applyops.domain.scoring import OfertaPuntuada
+from applyops.domain.servicios.cotizacion import (
+    DESCUENTO_MAXIMO_PCT,
+    Catalogo,
+    Cotizacion,
+    SeleccionCotizacion,
+)
 from applyops.domain.servicios.embudo import ORDEN_ETAPAS, Canal, Etapa, Prospecto
 
 
@@ -223,6 +231,133 @@ class CambioEtapaSalida(BaseModel):
     nota: str
 
 
+class SeleccionEntrada(BaseModel):
+    """Qué se cotiza: claves del catálogo. Un extra puede repetirse (dos integraciones)."""
+
+    paquete: str = Field(min_length=1, max_length=40)
+    extras: list[str] = Field(default_factory=list, max_length=10)
+    plan: str | None = Field(default=None, max_length=40)
+    descuento_pct: int = Field(default=0, ge=0, le=DESCUENTO_MAXIMO_PCT)
+
+    def a_dominio(self) -> SeleccionCotizacion:
+        return SeleccionCotizacion(
+            paquete=self.paquete,
+            extras=tuple(self.extras),
+            plan=self.plan or None,
+            descuento_pct=self.descuento_pct,
+        )
+
+    @classmethod
+    def desde(cls, s: SeleccionCotizacion) -> SeleccionEntrada:
+        return cls(
+            paquete=s.paquete, extras=list(s.extras), plan=s.plan, descuento_pct=s.descuento_pct
+        )
+
+
+class PaqueteSalida(BaseModel):
+    clave: str
+    nombre: str
+    precio_usd: int
+    horas_min: int
+    horas_max: int
+    semanas: str
+    incluye: list[str]
+
+
+class ExtraSalida(BaseModel):
+    clave: str
+    nombre: str
+    precio_usd: int
+    horas: int
+
+
+class PlanSalida(BaseModel):
+    clave: str
+    nombre: str
+    precio_mensual_usd: int
+    horas_mes: float
+    incluye: list[str]
+
+
+class HitoSalida(BaseModel):
+    nombre: str
+    porcentaje: int
+
+
+class CatalogoSalida(BaseModel):
+    moneda: str
+    tarifa_hora_usd: int
+    tarifa_minima_usd: int
+    hitos: list[HitoSalida]
+    paquetes: list[PaqueteSalida]
+    extras: list[ExtraSalida]
+    planes: list[PlanSalida]
+
+    @classmethod
+    def desde(cls, c: Catalogo) -> CatalogoSalida:
+        return cls(
+            moneda=c.moneda,
+            tarifa_hora_usd=c.tarifa_hora_usd,
+            tarifa_minima_usd=c.tarifa_minima_usd,
+            hitos=[HitoSalida(nombre=h.nombre, porcentaje=h.porcentaje) for h in c.hitos],
+            paquetes=[
+                PaqueteSalida(**{**asdict(p), "incluye": list(p.incluye)}) for p in c.paquetes
+            ],
+            extras=[ExtraSalida(**asdict(e)) for e in c.extras],
+            planes=[PlanSalida(**{**asdict(p), "incluye": list(p.incluye)}) for p in c.planes],
+        )
+
+
+class LineaSalida(BaseModel):
+    concepto: str
+    monto_usd: int
+    horas: int
+
+
+class CuotaSalida(BaseModel):
+    nombre: str
+    porcentaje: int
+    monto_usd: int
+
+
+class CotizacionSalida(BaseModel):
+    """Cotización explicada: líneas, hitos de pago, horas y tarifa efectiva en el peor caso."""
+
+    seleccion: SeleccionEntrada
+    lineas: list[LineaSalida]
+    subtotal_usd: int
+    descuento_usd: int
+    total_desarrollo_usd: int
+    hitos: list[CuotaSalida]
+    horas_min: int
+    horas_max: int
+    tarifa_efectiva_usd: float
+    plan: PlanSalida | None
+    mensual_usd: int
+    primer_anio_usd: int
+    advertencias: list[str]
+
+    @classmethod
+    def desde(cls, c: Cotizacion) -> CotizacionSalida:
+        return cls(
+            seleccion=SeleccionEntrada.desde(c.seleccion),
+            lineas=[LineaSalida(**asdict(x)) for x in c.lineas],
+            subtotal_usd=c.subtotal_usd,
+            descuento_usd=c.descuento_usd,
+            total_desarrollo_usd=c.total_desarrollo_usd,
+            hitos=[CuotaSalida(**asdict(h)) for h in c.hitos],
+            horas_min=c.horas_min,
+            horas_max=c.horas_max,
+            tarifa_efectiva_usd=c.tarifa_efectiva_usd,
+            plan=PlanSalida(**{**asdict(c.plan), "incluye": list(c.plan.incluye)})
+            if c.plan
+            else None,
+            mensual_usd=c.mensual_usd,
+            primer_anio_usd=c.primer_anio_usd,
+            advertencias=list(c.advertencias),
+        )
+
+
 class OportunidadSalida(BaseModel):
     """Oportunidad con su prospecto y las etapas a las que puede pasar (la UI no las deduce)."""
 
@@ -236,6 +371,7 @@ class OportunidadSalida(BaseModel):
     actualizada_en: datetime
     historial: list[CambioEtapaSalida]
     prospecto: ProspectoSalida
+    seleccion: SeleccionEntrada | None = None
 
     @classmethod
     def desde(cls, x: OportunidadConProspecto) -> OportunidadSalida:
@@ -256,6 +392,7 @@ class OportunidadSalida(BaseModel):
                 for c in o.historial
             ],
             prospecto=ProspectoSalida.desde(x.prospecto),
+            seleccion=SeleccionEntrada.desde(o.seleccion) if o.seleccion else None,
         )
 
 

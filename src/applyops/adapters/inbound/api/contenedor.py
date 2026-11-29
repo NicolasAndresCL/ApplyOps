@@ -2,7 +2,8 @@
 
 El composition root (`main.py`) lo arma con las clases concretas y lo deja en
 `app.state`; los tests lo arman con fakes. Los routers nunca instancian nada.
-Desde la 0.5.0 lleva también el caso de uso del embudo comercial.
+Desde la 0.5.0 lleva también el caso de uso del embudo comercial, y desde la
+0.6.0 el cotizador.
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-11-29
 """
@@ -16,6 +17,7 @@ from fastapi import Request
 from applyops.application.consultar import ConsultarOfertas
 from applyops.application.recolectar import RecolectarOfertas
 from applyops.application.registrar_manual import RegistrarOfertaManual
+from applyops.application.servicios.cotizador import Cotizador
 from applyops.application.servicios.embudo import GestionarEmbudo
 from applyops.domain.puertos import RepoOfertas
 
@@ -27,6 +29,7 @@ class Contenedor:
     registrar: RegistrarOfertaManual
     repo: RepoOfertas
     embudo: GestionarEmbudo
+    cotizador: Cotizador
 
 
 def obtener_contenedor(request: Request) -> Contenedor:

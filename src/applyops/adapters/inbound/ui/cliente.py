@@ -9,7 +9,8 @@ timeout en toda llamada. Los errores salen tipados:
 - `ApiNoDisponibleError`: no hubo respuesta (red, timeout, 5xx). La UI ofrece reintentar.
 - `ApiRechazoError`: la API respondió con su contrato de error (`codigo`, `mensaje`).
 
-Desde la 0.5.0 cubre también el embudo comercial (prospectos y oportunidades).
+Desde la 0.5.0 cubre también el embudo comercial (prospectos y oportunidades) y
+desde la 0.6.0 el cotizador (catálogo, simular, guardar y propuesta en Markdown).
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-11-29
 """
@@ -115,6 +116,25 @@ class ClienteApi:
     async def borrar_prospecto(self, id: str) -> None:
         await self._pedir("DELETE", f"/prospectos/{id}")
 
+    async def catalogo(self) -> dict[str, Any]:
+        datos: dict[str, Any] = await self._pedir("GET", "/catalogo")
+        return datos
+
+    async def simular_cotizacion(self, seleccion: dict[str, Any]) -> dict[str, Any]:
+        datos: dict[str, Any] = await self._pedir("POST", "/cotizaciones/simular", json=seleccion)
+        return datos
+
+    async def guardar_cotizacion(self, id: str, seleccion: dict[str, Any]) -> dict[str, Any]:
+        datos: dict[str, Any] = await self._pedir(
+            "PUT", f"/oportunidades/{id}/cotizacion", json=seleccion
+        )
+        return datos
+
+    async def propuesta(self, id: str) -> str:
+        """Borrador en Markdown de la cotización guardada."""
+        texto: str = await self._pedir("GET", f"/oportunidades/{id}/propuesta", como_texto=True)
+        return texto
+
     async def estado(self) -> dict[str, Any]:
         """Versión de la API (`/health`) y si su base responde (`/ready`), sin lanzar."""
         try:
@@ -128,7 +148,7 @@ class ClienteApi:
             "version": salud.json().get("version") if salud.status_code == 200 else None,
         }
 
-    async def _pedir(self, metodo: str, ruta: str, **kwargs: Any) -> Any:
+    async def _pedir(self, metodo: str, ruta: str, como_texto: bool = False, **kwargs: Any) -> Any:
         try:
             respuesta = await self._http.request(metodo, ruta, **kwargs)
         except httpx.TimeoutException as error:
@@ -143,7 +163,7 @@ class ClienteApi:
             raise _rechazo(respuesta)
         if respuesta.status_code == 204:
             return None
-        return respuesta.json()
+        return respuesta.text if como_texto else respuesta.json()
 
 
 def _rechazo(respuesta: httpx.Response) -> ApiRechazoError:

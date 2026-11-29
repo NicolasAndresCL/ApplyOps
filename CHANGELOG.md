@@ -6,6 +6,24 @@ Todos los cambios relevantes de ApplyOps. Formato
 
 ## [Sin publicar]
 
+## [0.6.0] — 2026-11-29
+
+Cotizador del módulo Servicios y una tanda de pendientes de robustez.
+
+### Añadido
+- (minor) **Cotizador**: `cotizar(catalogo, seleccion)` puro con líneas explicadas, descuento (0–30 %),
+  hitos de pago (la última cuota absorbe el redondeo), horas estimadas, **tarifa efectiva** en el peor caso
+  con aviso bajo el mínimo, mensual y valor del primer año.
+- (minor) **Catálogo** en `perfil/catalogo_servicios.yaml` (variable `CATALOGO_SERVICIOS_PATH`), con
+  `.example` versionado: paquetes MVP/Esencial/Profesional/A medida, extras a USD 45/h y planes de
+  mantención Básico/Estándar/Pro.
+- (minor) API: `GET /catalogo`, `POST /cotizaciones/simular`, `PUT/GET /oportunidades/{id}/cotizacion` y
+  `GET /oportunidades/{id}/propuesta` (Markdown). Errores `cotizacion_invalida` (422) y
+  `cotizacion_no_guardada` (404). La oportunidad expone su `seleccion`.
+- (minor) UI **Cotizador** (`/cotizador`, `/cotizador/{id}`): cálculo en vivo, guardado en la oportunidad
+  (fija su monto) y propuesta copiable; botón «Cotizar» en el detalle de la oportunidad.
+- Migración `0004` (expand): columna `cotizacion` en `oportunidades`.
+
 ### Corregido
 - (patch) **Sueldo con un solo extremo publicado**: «hasta USD 3.000» recibía el componente completo como si
   el piso fuera 3.000. Ahora el extremo que falta es desconocido: bajo tu mínimo vale 0, y si no, la mitad

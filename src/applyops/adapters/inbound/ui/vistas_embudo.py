@@ -268,6 +268,11 @@ async def _detalle(
         ui.button(
             "Volver al embudo", icon="arrow_back", on_click=lambda: ui.navigate.to("/embudo")
         ).classes("ao-btn").props("flat")
+        ui.button(
+            "Recotizar" if o.get("seleccion") else "Cotizar",
+            icon="request_quote",
+            on_click=lambda: ui.navigate.to(f"/cotizador/{id}"),
+        ).classes("ao-btn").props("flat").mark("cotizar")
         ui.button("Borrar prospecto", icon="delete", on_click=dialogo.open).classes("ao-btn").props(
             "flat"
         ).mark("borrar-prospecto")

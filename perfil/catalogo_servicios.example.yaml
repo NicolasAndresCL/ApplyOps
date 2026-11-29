@@ -1,0 +1,109 @@
+# Catálogo de servicios de ApplyOps: paquetes, extras y planes de mantención que usa el cotizador.
+#
+# Copia este archivo como `catalogo_servicios.yaml` (no se versiona) y ajusta tus precios.
+# Montos en USD. Las horas son las del peor caso con la plantilla starter ya construida.
+# Fuente de las cifras: plan de negocio del 2026-11-29 (paquetes, tramos de mantención, hitos 40/40/20).
+
+tarifa_hora_usd: 45      # precio de los extras y de las órdenes de cambio
+tarifa_minima_usd: 40    # bajo esto, el cotizador avisa: el proyecto no conviene
+
+hitos:
+  - nombre: Al firmar
+    porcentaje: 40
+  - nombre: Entrega en staging
+    porcentaje: 40
+  - nombre: Paso a producción
+    porcentaje: 20
+
+paquetes:
+  - clave: mvp
+    nombre: MVP (fase 1)
+    precio_usd: 1500
+    horas_min: 28
+    horas_max: 32
+    semanas: "2"
+    incluye:
+      - 3 entidades con admin
+      - Login
+      - 1 reporte exportable a Excel
+      - Despliegue en VPS con dominio y HTTPS
+  - clave: esencial
+    nombre: Esencial
+    precio_usd: 3000
+    horas_min: 60
+    horas_max: 70
+    semanas: "3–4"
+    incluye:
+      - ~5 entidades y 2 roles
+      - Panel con 4 indicadores
+      - Correo transaccional
+      - 1 integración simple (WhatsApp o Sheets)
+      - 1 h de capacitación
+  - clave: profesional
+    nombre: Profesional
+    precio_usd: 5000
+    horas_min: 100
+    horas_max: 110
+    semanas: "5–6"
+    incluye:
+      - ~10 entidades
+      - Portal de clientes
+      - Reportes y exportes
+      - 1 integración por API (Webpay, WhatsApp Cloud o n8n)
+      - Auditoría de accesos
+  - clave: a_medida
+    nombre: A medida
+    precio_usd: 7000
+    horas_min: 140
+    horas_max: 160
+    semanas: "7–8"
+    incluye:
+      - Multi-sede o multi-rol
+      - 2 o más integraciones
+      - Migración de datos
+      - Ambiente de staging
+
+extras:
+  - clave: integracion
+    nombre: Integración adicional
+    precio_usd: 600
+    horas: 13
+  - clave: migracion
+    nombre: Migración de datos
+    precio_usd: 400
+    horas: 9
+  - clave: pwa
+    nombre: App instalable (PWA)
+    precio_usd: 500
+    horas: 11
+
+planes:
+  - clave: basico
+    nombre: Básico
+    precio_mensual_usd: 150
+    horas_mes: 1.5
+    incluye:
+      - Contenedor aislado
+      - Respaldo diario (14 días)
+      - Parches y SSL
+      - 1 h de cambios al mes
+  - clave: estandar
+    nombre: Estándar
+    precio_mensual_usd: 300
+    horas_mes: 4
+    incluye:
+      - VPS propio
+      - Respaldo 2 veces al día (30 días)
+      - Respuesta a caída en 8 h
+      - 3 h de cambios al mes
+  - clave: pro
+    nombre: Pro
+    precio_mensual_usd: 500
+    horas_mes: 8
+    incluye:
+      - VPS propio y staging
+      - Pérdida máxima de 1 h, recuperación en 4 h
+      - Restauración probada cada mes, con acta
+      - Respuesta a caída en 4 h (lunes a sábado, 8–22 h)
+      - 6 h de cambios al mes
+      - Revisión trimestral Ley 21.719

@@ -5,7 +5,8 @@ los 404/405 de rutas y los 422 de validación de FastAPI; el cliente distingue
 por `codigo`, no parseando el mensaje. Todo 500 —un bug, o un error de dominio
 sin código HTTP asignado— responde un mensaje genérico y deja el detalle solo
 en el log. Incluye los errores del embudo (404 de prospecto u oportunidad, 409
-de transición de etapa no permitida).
+de transición de etapa no permitida) y del cotizador (422 clave fuera del
+catálogo, 404 oportunidad sin cotización guardada).
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-11-29
 """
@@ -21,6 +22,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from applyops.domain.errores import (
     ApplyOpsError,
+    CotizacionInvalidaError,
+    CotizacionNoGuardadaError,
     OfertaInvalidaError,
     OfertaNoEncontradaError,
     OportunidadNoEncontradaError,
@@ -40,6 +43,8 @@ ESTADOS: dict[type[ApplyOpsError], int] = {
     OportunidadNoEncontradaError: 404,
     ProspectoInvalidoError: 422,
     TransicionInvalidaError: 409,  # el paso choca con la etapa actual
+    CotizacionInvalidaError: 422,  # clave que no está en el catálogo
+    CotizacionNoGuardadaError: 404,
 }
 
 

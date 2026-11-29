@@ -5,6 +5,7 @@ Refactor: Nicolás Cano Leal / Fecha: 2026-11-29
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import timedelta
 
 import pytest
@@ -12,6 +13,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from applyops.adapters.outbound.repo_embudo_sqlalchemy import RepoEmbudoSqlAlchemy
 from applyops.domain.errores import OportunidadNoEncontradaError, ProspectoNoEncontradoError
+from applyops.domain.servicios.cotizacion import SeleccionCotizacion
 from applyops.domain.servicios.embudo import Canal, Etapa, Oportunidad, Prospecto
 from tests.fakes import AHORA
 
@@ -49,6 +51,15 @@ def test_ida_y_vuelta_con_historial(repo: RepoEmbudoSqlAlchemy) -> None:
     assert leida == o
     assert leida.historial[0].momento.tzinfo is not None
     assert repo.obtener_prospecto("p1") == _prospecto(contacto="Ana", notas="Vino por un post")
+
+
+def test_guarda_la_seleccion_de_cotizacion(repo: RepoEmbudoSqlAlchemy) -> None:
+    repo.guardar_prospecto(_prospecto())
+    seleccion = SeleccionCotizacion("esencial", ("integracion", "integracion"), "pro", 10)
+    repo.guardar_oportunidad(replace(_oportunidad(), seleccion=seleccion))
+    assert repo.obtener_oportunidad("o1").seleccion == seleccion
+    repo.guardar_oportunidad(replace(_oportunidad(), seleccion=None))
+    assert repo.obtener_oportunidad("o1").seleccion is None
 
 
 def test_guardar_actualiza_y_lista_por_etapa(repo: RepoEmbudoSqlAlchemy) -> None:
