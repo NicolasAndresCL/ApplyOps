@@ -51,6 +51,11 @@ def _respuesta(codigo: str, mensaje: str, estado: int) -> JSONResponse:
     return JSONResponse({"error": {"codigo": codigo, "mensaje": mensaje}}, status_code=estado)
 
 
+def respuesta_error_interno() -> JSONResponse:
+    """500 genérico del contrato; el detalle queda solo en el log."""
+    return _respuesta("error_interno", MENSAJE_INTERNO, 500)
+
+
 async def _error_dominio(_: Request, error: Exception) -> JSONResponse:
     estado = next((s for tipo, s in ESTADOS.items() if isinstance(error, tipo)), 500)
     if estado == 500:

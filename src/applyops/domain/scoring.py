@@ -9,11 +9,12 @@ Dos reglas de diseño:
 - **Lo desconocido no es cero.** El 58 % de las ofertas de Get on Board no
   publica sueldo (muestra del 2026-11-25); penalizarlas a cero las hundiría a
   todas por falta de dato, no por ser malas. Se les da la mitad y se marca.
+  Lo mismo con un rango a medias: «hasta USD 3.000» no dice el piso.
 - **Descartar no borra.** Una oferta descartada (palabra excluida en el título,
   presencial fuera de los países aceptados) queda con total 0 pero conserva el
   desglose, para que se pueda revisar por qué se descartó.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-11-25
+Refactor: Nicolás Cano Leal / Fecha: 2026-11-29
 """
 
 from __future__ import annotations
@@ -147,12 +148,14 @@ def _modalidad(oferta: Oferta, perfil: PerfilBusqueda) -> Componente:
 def _sueldo(oferta: Oferta, perfil: PerfilBusqueda) -> Componente:
     maximo = perfil.pesos.sueldo
     minimo_perfil = perfil.sueldo_minimo_usd
-    piso = oferta.sueldo_min_usd if oferta.sueldo_min_usd is not None else oferta.sueldo_max_usd
-    tope = oferta.sueldo_max_usd if oferta.sueldo_max_usd is not None else oferta.sueldo_min_usd
+    piso, tope = oferta.sueldo_min_usd, oferta.sueldo_max_usd
+    mitad = maximo * FRACCION_DATO_DESCONOCIDO
+    if piso is None and tope is None:
+        return Componente("sueldo", mitad, maximo, "Sueldo no publicado")
     if piso is None or tope is None:
-        return Componente(
-            "sueldo", maximo * FRACCION_DATO_DESCONOCIDO, maximo, "Sueldo no publicado"
-        )
+        # Un solo extremo publicado: el otro es desconocido, no igual al publicado
+        # (tratar «hasta USD 3.000» como «USD 3.000» le daba el componente completo).
+        return _sueldo_un_extremo(piso, tope, minimo_perfil, maximo)
     rango = f"USD {piso:,}–{tope:,}".replace(",", ".")
     if minimo_perfil is None:
         return Componente("sueldo", maximo, maximo, f"{rango} (sin mínimo definido)")
@@ -163,6 +166,24 @@ def _sueldo(oferta: Oferta, perfil: PerfilBusqueda) -> Componente:
     # El rango cruza el mínimo: vale la parte del rango que queda por encima.
     fraccion = (tope - minimo_perfil) / (tope - piso)
     return Componente("sueldo", maximo * fraccion, maximo, f"{rango}: cruza tu mínimo")
+
+
+def _sueldo_un_extremo(
+    piso: int | None, tope: int | None, minimo_perfil: int | None, maximo: float
+) -> Componente:
+    """Solo «desde X» o solo «hasta X». Lo seguro se puntúa; lo incierto vale la mitad."""
+    mitad = maximo * FRACCION_DATO_DESCONOCIDO
+    if piso is None:  # solo máximo
+        texto = f"Hasta USD {tope:,}".replace(",", ".")
+        if minimo_perfil is None:
+            return Componente("sueldo", maximo, maximo, f"{texto} (sin mínimo definido)")
+        if tope is not None and tope < minimo_perfil:
+            return Componente("sueldo", 0.0, maximo, f"{texto}: bajo tu mínimo")
+        return Componente("sueldo", mitad, maximo, f"{texto}: piso no publicado")
+    texto = f"Desde USD {piso:,}".replace(",", ".")  # solo mínimo
+    if minimo_perfil is None or piso >= minimo_perfil:
+        return Componente("sueldo", maximo, maximo, f"{texto}: sobre tu mínimo")
+    return Componente("sueldo", mitad, maximo, f"{texto}: tope no publicado")
 
 
 def _seniority(oferta: Oferta, perfil: PerfilBusqueda) -> Componente:

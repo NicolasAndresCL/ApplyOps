@@ -100,7 +100,12 @@ class TestSueldo:
             (2000, 3000, 15, "sobre tu mínimo"),
             (500, 1000, 0, "bajo tu mínimo"),
             (1000, 2000, 7.5, "cruza tu mínimo"),  # la mitad del rango supera 1.500
-            (None, 2500, 15, "sobre tu mínimo"),  # solo máximo: piso = tope
+            # Solo máximo: el piso es desconocido, no igual al tope (pendiente de la 0.4.0).
+            (None, 2500, 7.5, "Hasta USD 2.500: piso no publicado"),
+            (None, 1000, 0, "Hasta USD 1.000: bajo tu mínimo"),
+            # Solo mínimo: si ya alcanza, completo; si no, el tope es desconocido.
+            (2000, None, 15, "Desde USD 2.000: sobre tu mínimo"),
+            (1000, None, 7.5, "Desde USD 1.000: tope no publicado"),
             (None, None, 7.5, "no publicado"),
         ],
     )
@@ -115,6 +120,9 @@ class TestSueldo:
     def test_sin_minimo_en_perfil_da_el_maximo(self) -> None:
         oferta = una_oferta(sueldo_min_usd=100, sueldo_max_usd=200)
         puntos, _ = _componente(puntuar(oferta, un_perfil(sueldo_minimo_usd=None)), "sueldo")
+        assert puntos == 15
+        solo_tope = una_oferta(sueldo_min_usd=None, sueldo_max_usd=200)
+        puntos, _ = _componente(puntuar(solo_tope, un_perfil(sueldo_minimo_usd=None)), "sueldo")
         assert puntos == 15
 
 

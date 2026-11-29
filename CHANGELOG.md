@@ -6,6 +6,16 @@ Todos los cambios relevantes de ApplyOps. Formato
 
 ## [Sin publicar]
 
+### Corregido
+- (patch) **Sueldo con un solo extremo publicado**: «hasta USD 3.000» recibía el componente completo como si
+  el piso fuera 3.000. Ahora el extremo que falta es desconocido: bajo tu mínimo vale 0, y si no, la mitad
+  («piso no publicado»); «desde USD X» bajo tu mínimo vale la mitad («tope no publicado»).
+- (patch) **El 500 inesperado conserva el `X-Correlation-ID`** en la respuesta y en el log del error (el
+  handler de `Exception` corría fuera del middleware, con el id ya reseteado).
+- (patch) **Timeouts de base de datos**: las migraciones usan el mismo motor que la app (con
+  `connect_timeout`: `alembic upgrade` ya no se cuelga con la base inalcanzable) y la app suma
+  `statement_timeout` de 15 s por consulta en PostgreSQL.
+
 ## [0.5.0] — 2026-11-29
 
 Primer paso del módulo **Servicios**: ApplyOps sirve también para vender apps llave en mano con

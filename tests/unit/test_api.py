@@ -5,6 +5,7 @@ Refactor: Nicolás Cano Leal / Fecha: 2026-11-25
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterator
 
 import pytest
@@ -154,6 +155,34 @@ def test_error_de_dominio_sin_mapeo_y_error_inesperado_son_500(repo: RepoEnMemor
         assert respuesta.status_code == 500
         assert respuesta.json()["error"]["codigo"] == "error_interno"
         assert "detalle interno" not in respuesta.text, "el stack no sale al cliente"
+
+
+def test_500_inesperado_conserva_el_correlation_id() -> None:
+    """Regresión (pendiente de la 0.3.1): el 500 salía sin cabecera y su log sin el id."""
+    from applyops.infra.logs import correlation_id
+
+    vistos: list[str] = []
+
+    class RepoRoto(RepoEnMemoria):
+        def listar(self, filtro: object) -> list[object]:  # type: ignore[override]
+            raise RuntimeError("bug")
+
+    class Captura(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            vistos.append(correlation_id.get())
+
+    captura = Captura(level=logging.ERROR)
+    logging.getLogger("applyops").addHandler(captura)
+    try:
+        app = crear_app(contenedor_de_prueba(RepoRoto()))
+        with TestClient(app, raise_server_exceptions=False) as c:
+            respuesta = c.get("/ofertas", headers={"X-Correlation-ID": "traza-500"})
+    finally:
+        logging.getLogger("applyops").removeHandler(captura)
+    assert respuesta.status_code == 500
+    assert respuesta.json()["error"]["codigo"] == "error_interno"
+    assert respuesta.headers["X-Correlation-ID"] == "traza-500"
+    assert vistos == ["traza-500"], "el log del error lleva el id de la request"
 
 
 def test_correlation_id_se_respeta_o_se_genera(cliente: TestClient) -> None:
