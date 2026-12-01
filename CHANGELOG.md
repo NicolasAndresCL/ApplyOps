@@ -6,6 +6,38 @@ Todos los cambios relevantes de ApplyOps. Formato
 
 ## [Sin publicar]
 
+## [0.8.0] — 2026-12-01
+
+Módulo Servicios: **contratos de mantención, MRR, horas y panel semanal**. Lo que se vende ya se puede medir
+contra las metas del plan de negocio ([ADR 0005](docs/adr/0005-contratos-de-mantencion-y-mrr.md)).
+
+### Añadido
+- (minor) **Contratos de mantención** (`domain/servicios/contratos.py`): nacen de una oportunidad **ganada** y
+  copian el plan al firmar (precio y horas pactados: cambiar el catálogo no los mueve). Estados activo, pausado
+  y terminado (terminar exige motivo), cambio de plan con fecha efectiva, e historial que no admite fechas hacia
+  atrás.
+- (minor) **MRR reproducible**: `mrr_en()` y `serie_mrr()` reconstruyen cada contrato a partir del historial, así
+  el MRR de un mes pasado no cambia al editar el contrato de hoy. Un contrato pausado sale del MRR.
+- (minor) **Horas por mes**: registro de horas trabajadas; aviso de «horas excedidas» sobre el plan y tarifa
+  efectiva del mes (precio / horas) con aviso bajo la tarifa mínima del catálogo.
+- (minor) **Capacidad**: aviso (no bloqueo) al pasar de 4 mantenciones o de 2 planes Pro.
+- (minor) **Métricas semanales** (`domain/servicios/metricas.py`): contactos contra la meta de 25, reuniones,
+  propuestas, ganadas, perdidas, desarrollo facturado, altas y bajas de contratos, más el MRR y los clientes
+  contra las metas de USD 1.500 y 3 clientes.
+- (minor) API: `POST/GET /contratos`, `GET /contratos/{id}`, `POST /contratos/{id}/estado`, `/plan` y `/horas`,
+  `GET /oportunidades/{id}/contratos`, `GET /metricas/servicios?semana=` y `GET /metricas/mrr?meses=` (1–36).
+  Errores `contrato_invalido` (422), `contrato_no_encontrado` (404), `contrato_duplicado` (409) y
+  `oportunidad_no_ganada` (409).
+- (minor) UI **Contratos** (`/contratos`, `/contrato/{id}`) y **Panel** (`/panel`): MRR contra la meta, avisos,
+  estados, cambio de plan, horas e historial; gráfico del MRR de 12 meses en SVG con la meta punteada. En la
+  oportunidad ganada, «Abrir contrato de mantención» o «Ver contrato».
+- Migración `0006` (expand): tabla `contratos`.
+
+### Cambiado
+- (patch) **Borrar un prospecto borra también sus contratos** (borrado real del ADR 0003), antes que el prospecto.
+- (patch) La semana de lunes a lunes en hora de Chile pasa a `domain/semanas.py`, compartida por postulaciones y
+  Servicios (mismo comportamiento).
+
 ## [0.7.0] — 2026-12-01
 
 Hito 4: **seguimiento de postulaciones**. Lo que pasa después de postular deja de vivir en la memoria y se

@@ -1,12 +1,12 @@
 # ApplyOps — búsqueda de trabajo continua, dirigida y con el clic final humano
 
 [![CI](https://github.com/NicolasAndresCL/ApplyOps/actions/workflows/ci.yml/badge.svg)](https://github.com/NicolasAndresCL/ApplyOps/actions/workflows/ci.yml)
-![Versión](https://img.shields.io/badge/versi%C3%B3n-0.7.0-blue)
+![Versión](https://img.shields.io/badge/versi%C3%B3n-0.8.0-blue)
 ![Python](https://img.shields.io/badge/python-3.14-3776AB)
 
 | | |
 |---|---|
-| **Versión** | 0.7.0 |
+| **Versión** | 0.8.0 |
 | **Fecha** | 1 de diciembre de 2026 |
 | **Autor** | [Nicolás Andrés Cano Leal](#autor) |
 
@@ -20,7 +20,9 @@ siempre lo da una persona ([ADR 0001](docs/adr/0001-fuentes-legitimas-y-clic-hum
 Desde la 0.5.0 también sirve para **vender servicios** (apps llave en mano con mantención): un
 **embudo comercial** registra prospectos y oportunidades y las lleva de «identificado» a «ganado» o
 «perdido», y un **cotizador** arma la cotización con tu catálogo de paquetes y planes de mantención
-(hitos de pago, horas y tarifa efectiva) y redacta la propuesta en Markdown. Tampoco ahí contacta a nadie:
+(hitos de pago, horas y tarifa efectiva) y redacta la propuesta en Markdown. Los **contratos de mantención**
+llevan el MRR, las horas reales de cada cliente y un panel semanal contra las metas del plan de negocio.
+Tampoco ahí contacta a nadie:
 anota lo que hiciste y la propuesta la envías tú
 ([ADR 0003](docs/adr/0003-embudo-comercial-sin-contacto-automatizado.md)).
 
@@ -43,7 +45,7 @@ anota lo que hiciste y la propuesta la envías tú
 | 4 | Seguimiento: estados, historial, recordatorios, resumen semanal | ✅ 0.7.0 |
 | 5 | Más fuentes y ATS de empresas objetivo, circuit breaker, métricas | ⏳ |
 | 6 | Despliegue en el VPS (Traefik, backups, aviso diario por Telegram vía n8n) | ⏳ |
-| S | Servicios: embudo de prospectos (✅ 0.5.0), cotizador (✅ 0.6.0), contratos y MRR (0.8.0), fuentes de oportunidades (0.10.0), sin contacto automatizado ([ADR 0003](docs/adr/0003-embudo-comercial-sin-contacto-automatizado.md)) | ⏳ |
+| S | Servicios: embudo de prospectos (✅ 0.5.0), cotizador (✅ 0.6.0), contratos, MRR y panel (✅ 0.8.0), fuentes de oportunidades (0.10.0), sin contacto automatizado ([ADR 0003](docs/adr/0003-embudo-comercial-sin-contacto-automatizado.md)) | ⏳ |
 
 ## Arquitectura
 
@@ -57,13 +59,14 @@ ApplyOps/
 │   │   ├── postulaciones.py     # estados, historial, toca_seguimiento() y resumir_semana() puros
 │   │   ├── puertos.py           # Protocol: FuenteOfertas, RepoOfertas, RepoPostulaciones
 │   │   ├── errores.py           # errores tipados; cada uno con su `codigo`
-│   │   └── servicios/           # embudo.py (etapas) · cotizacion.py (cotizar() puro) · puertos.py
+│   │   ├── semanas.py           # semana_que_contiene(): lunes a lunes en hora de Chile
+│   │   └── servicios/           # embudo.py · cotizacion.py (cotizar()) · contratos.py (mrr_en(), horas) · metricas.py · puertos.py
 │   ├── application/
 │   │   ├── recolectar.py        # recorre fuentes, deduplica, puntúa y guarda; degrada por fuente
 │   │   ├── registrar_manual.py  # oferta copiada a mano; clave = hash de la URL sin rastreo
 │   │   ├── consultar.py         # bandeja priorizada y detalle
 │   │   ├── postulaciones.py     # SeguirPostulaciones: foto de la oferta, estados, semana en hora de Chile
-│   │   └── servicios/           # embudo.py (GestionarEmbudo) · cotizador.py (guardar y propuesta)
+│   │   └── servicios/           # embudo.py (GestionarEmbudo) · cotizador.py · contratos.py (GestionarContratos, métricas)
 │   ├── adapters/
 │   │   ├── inbound/api/         # routers FastAPI, esquemas (contrato), errores, correlation id
 │   │   ├── inbound/ui/          # NiceGUI: otro proceso, habla con la API por HTTP
@@ -72,6 +75,8 @@ ApplyOps/
 │   │   │   ├── vistas_embudo.py # kanban por etapa y detalle de oportunidad con historial
 │   │   │   ├── vista_cotizador.py # cotización en vivo, guardado y propuesta copiable
 │   │   │   ├── vistas_postulaciones.py # resumen semanal, «toca seguimiento», estados e historial
+│   │   │   ├── vistas_contratos.py # MRR contra la meta, estados, cambio de plan, horas e historial
+│   │   │   ├── vista_panel.py   # métricas de la semana, MRR y gráfico SVG de 12 meses, avisos
 │   │   │   ├── comunes.py       # piezas compartidas: pildora, tarjeta_error, Marcar
 │   │   │   ├── temas/           # paletas y pieles: Jaime (Mugiwara, Gear 5, Zoro, Eren) + Cian (portafolio)
 │   │   │   └── main.py          # composition root de la UI
@@ -81,6 +86,7 @@ ApplyOps/
 │   │       ├── repo_sqlalchemy.py   # repositorio idempotente
 │   │       ├── repo_embudo_sqlalchemy.py # prospectos y oportunidades; borrado real en cascada
 │   │       ├── repo_postulaciones_sqlalchemy.py # una por oferta (UNIQUE → 409); historial en JSON
+│   │       ├── repo_contratos_sqlalchemy.py # historial y horas en JSON; borrado por prospecto
 │   │       ├── catalogo_yaml.py     # carga y valida perfil/catalogo_servicios.yaml
 │   │       └── perfil_yaml.py       # carga y valida perfil/busqueda.yaml con Pydantic
 │   ├── infra/                   # settings, logs JSON, motor de BD, recolección programada
@@ -90,7 +96,7 @@ ApplyOps/
 ├── assets/temas/                # imágenes de los personajes: NO versionadas (derechos de autor)
 ├── scripts/                     # ci_local.ps1 (clon del CI) · importar_temas_jaime.ps1
 ├── tests/{unit,integration,ui}  # ui: NiceGUI simulado contra la API real sobre fakes
-├── docs/adr/                    # 0001 fuentes legítimas y clic humano · 0002 scoring explicable · 0003 embudo sin contacto automatizado · 0004 seguimiento de postulaciones
+├── docs/adr/                    # 0001 fuentes legítimas y clic humano · 0002 scoring explicable · 0003 embudo sin contacto automatizado · 0004 seguimiento de postulaciones · 0005 contratos y MRR
 ├── docs/runbooks/               # fuente-sin-datos
 ├── Dockerfile                   # multi-stage, no-root, HEALTHCHECK a /health
 └── docker-compose.yml           # api + PostgreSQL 16 con healthcheck; migra al arrancar
@@ -160,6 +166,14 @@ python -m applyops.adapters.inbound.ui.main               # UI en :8080 (otra te
 | POST | `/oportunidades` | Abre una oportunidad en «identificado» para un prospecto existente; 201. |
 | GET | `/oportunidades/{id}` | Detalle con historial y `siguientes` (etapas a las que puede pasar). |
 | PATCH | `/oportunidades/{id}/etapa` | Registra el paso a otra etapa (`etapa`, `nota`; `motivo` obligatorio para «perdido»). |
+| GET / POST | `/contratos` | Lista (query `estado`) o abre un contrato desde una oportunidad **ganada** (`oportunidad_id`, `plan` opcional: por defecto el cotizado, `inicio`); 201. |
+| GET | `/contratos/{id}` | Detalle con historial, horas, `siguientes` y resumen de horas del mes. |
+| POST | `/contratos/{id}/estado` | Pausa, reanuda (`activo`) o termina (`motivo` obligatorio), con `fecha` efectiva opcional. |
+| POST | `/contratos/{id}/plan` | Cambio de plan con fecha efectiva; el nuevo precio rige desde ese día. |
+| POST | `/contratos/{id}/horas` | Registra horas trabajadas (`fecha`, `horas` > 0 y ≤ 24, `nota`). |
+| GET | `/oportunidades/{id}/contratos` | Contratos de una oportunidad. |
+| GET | `/metricas/servicios` | Métricas de la semana (`semana=AAAA-MM-DD`) contra las metas, más MRR y avisos a hoy. |
+| GET | `/metricas/mrr` | Serie mensual del MRR (`meses`, 1–36; por defecto 12). |
 | GET | `/catalogo` | Paquetes, extras, planes de mantención, hitos de pago y tarifas. |
 | POST | `/cotizaciones/simular` | Cotiza sin guardar: `paquete`, `extras`, `plan`, `descuento_pct` (0–30). |
 | PUT | `/oportunidades/{id}/cotizacion` | Guarda la selección en la oportunidad; su monto estimado pasa a ser el total. |
@@ -184,6 +198,10 @@ Todo error tiene la misma forma; el cliente distingue por `codigo`:
 | `prospecto_no_encontrado` / `oportunidad_no_encontrada` | 404 | El id del embudo no existe. |
 | `prospecto_invalido` | 422 | Empresa o título vacíos, o monto negativo. |
 | `transicion_invalida` | 409 | La etapa o el estado destino no está permitido desde el actual, o falta el motivo de pérdida. |
+| `contrato_no_encontrado` | 404 | El id del contrato no existe. |
+| `contrato_invalido` | 422 | Fecha efectiva hacia atrás, mismo plan, terminar sin motivo u horas fuera de rango. |
+| `contrato_duplicado` | 409 | La oportunidad ya tiene un contrato sin terminar. |
+| `oportunidad_no_ganada` | 409 | Solo una oportunidad en «ganado» abre contrato. |
 | `cotizacion_invalida` | 422 | Paquete, extra o plan que no está en el catálogo. |
 | `cotizacion_no_guardada` | 404 | La oportunidad aún no tiene cotización. |
 | `ruta_no_encontrada` / `metodo_no_permitido` | 404 / 405 | La ruta o el método no existen. |
@@ -215,6 +233,12 @@ Cada respuesta trae `X-Correlation-ID` (se respeta el que envíe el cliente) y l
   la **tarifa efectiva** (en amarillo bajo tu mínimo) y el primer año se recalculan en vivo. Desde una
   oportunidad, «Guardar y ver propuesta» fija su monto y muestra la propuesta en Markdown para copiarla.
   Los precios salen de `perfil/catalogo_servicios.yaml` (si no existe, el `.example`).
+- **Contratos:** el MRR contra la meta de USD 1.500 y los clientes contra la meta de 3, avisos de capacidad
+  (más de 4 mantenciones o de 2 Pro) y la lista con la insignia «Horas excedidas». En el detalle se pausa,
+  reanuda o termina (con motivo), se cambia de plan con fecha efectiva, se registran horas y se ve la tarifa
+  efectiva del mes (en amarillo bajo tu mínimo). Desde una oportunidad ganada, «Abrir contrato de mantención».
+- **Panel:** la semana del embudo (contactos contra la meta de 25, reuniones, propuestas, ganadas, desarrollo
+  facturado, altas y bajas), el MRR, un gráfico de 12 meses con la meta punteada y los avisos que piden atención.
 - **Ajustes:** elegir tema (se recuerda por navegador) y ver el estado de la API y de la base.
 - **Temas** copiados de Jaime: 🏴‍☠️ Mugiwara y 🌞 Gear 5 (Luffy), ⚔️ Esmeralda (Zoro) y ⚡ Shingeki (Eren,
   por defecto). Las figuras y emblemas tienen derechos de autor y **no se versionan**:
@@ -270,7 +294,7 @@ nuevo con Python 3.14 (el runner solo ve lo versionado):
 
 1. `ruff check` y `ruff format --check`.
 2. `mypy` estricto (con el plugin de Pydantic).
-3. `pytest` con cobertura mínima del **80 %**: hoy **390 tests, 97 %**, en ~25 s. En CI los de
+3. `pytest` con cobertura mínima del **80 %**: hoy **510 tests, 97 %**, en ~35 s. En CI los de
    integración corren contra **PostgreSQL 16** (`DATABASE_URL_TEST`); en local, contra SQLite si no está
    definida. El esquema de prueba se crea **con las migraciones**, y un test compara modelos y
    migraciones. Los de la UI usan el `User` simulado de NiceGUI hablando por `httpx.ASGITransport` con la
@@ -308,6 +332,13 @@ corrida con **0 nuevas** (idempotente).
   postulación guarda una foto de la oferta (sin FK, sobrevive a su vencimiento), el resumen cuenta eventos
   del historial en semanas de hora de Chile (un domingo 23:30 no cae en el lunes UTC) y la tasa de respuesta
   sin datos es `null`, no 0 %.
+- **El contrato guarda lo pactado y el MRR sale del historial**
+  ([ADR 0005](docs/adr/0005-contratos-de-mantencion-y-mrr.md)): el precio se copia al firmar, cada cambio lleva
+  fecha efectiva que no puede ir hacia atrás y `mrr_en(día)` reproduce el historial, así el MRR de un mes pasado
+  no cambia al editar el contrato de hoy. La capacidad avisa, no bloquea.
+- **Gráficos en SVG desde el servidor, no ECharts:** NiceGUI importa `ui.echart` de forma perezosa y su módulo
+  no llegaba al import map cuando el gráfico se creaba después de pedir los datos; el panel quedaba en blanco.
+  El SVG es una función pura testeable y toma los colores del tema por variables CSS.
 - **Cotizar es una función pura, como puntuar.** `cotizar(catalogo, seleccion)` da siempre lo mismo y avisa
   si la tarifa efectiva (total / horas en el peor caso) cae bajo tu mínimo. La oportunidad guarda la
   selección, no los montos: se recalcula con el catálogo vigente (la propuesta enviada es la que vale).
@@ -323,4 +354,4 @@ Backend Engineer → SRE | Python · Django · Kubernetes · Terraform · CI/CD
 - Portafolio: [nicolasandrescl.github.io](https://nicolasandrescl.github.io/)
 - Correo: [nicolas.cano.leal@gmail.com](mailto:nicolas.cano.leal@gmail.com)
 
-ApplyOps v0.7.0 · 1 de diciembre de 2026
+ApplyOps v0.8.0 · 1 de diciembre de 2026
