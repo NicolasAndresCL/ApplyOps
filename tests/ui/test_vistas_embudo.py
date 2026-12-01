@@ -74,7 +74,7 @@ async def test_borrar_prospecto(usuario: User) -> None:
     await usuario.should_see(marker="borrar-prospecto")
     usuario.find(marker="borrar-prospecto").click()
     usuario.find(marker="confirmar-borrado").click()
-    await usuario.should_see("Ferretería Centro y sus oportunidades fueron borrados")
+    await usuario.should_see("Ferretería Centro, sus oportunidades y contratos fueron borrados")
     await usuario.should_see("Aún no hay oportunidades")
 
 

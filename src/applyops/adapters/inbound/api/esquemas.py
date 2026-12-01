@@ -7,7 +7,8 @@ acá es un cambio de contrato que se versiona.
 Desde la 0.5.0 incluye el contrato del embudo comercial (prospectos y
 oportunidades con sus etapas siguientes e historial) y desde la 0.6.0 el del
 cotizador (catálogo, selección y cotización explicada) y desde la 0.7.0 el del
-seguimiento de postulaciones (estado, siguientes, seguimiento y resumen semanal).
+seguimiento de postulaciones (estado, siguientes, seguimiento y resumen semanal) y desde la
+0.8.0 el de los contratos de mantención (estado, plan, historial, horas) y las métricas.
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
 """
@@ -15,7 +16,7 @@ Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
 from __future__ import annotations
 
 from dataclasses import asdict
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -23,10 +24,17 @@ from pydantic import BaseModel, Field
 from applyops.application.postulaciones import PostulacionConSeguimiento
 from applyops.application.recolectar import ResumenRecoleccion
 from applyops.application.registrar_manual import DatosOfertaManual
+from applyops.application.servicios.contratos import ContratoConResumen
 from applyops.application.servicios.embudo import DatosProspecto, OportunidadConProspecto
 from applyops.domain.oferta import Modalidad, Seniority
 from applyops.domain.postulaciones import EstadoPostulacion, ResumenSemanal
 from applyops.domain.scoring import OfertaPuntuada
+from applyops.domain.servicios.contratos import (
+    HORAS_MAX_REGISTRO,
+    EstadoContrato,
+    PuntoMrr,
+    ResumenHorasMes,
+)
 from applyops.domain.servicios.cotizacion import (
     DESCUENTO_MAXIMO_PCT,
     Catalogo,
@@ -34,6 +42,7 @@ from applyops.domain.servicios.cotizacion import (
     SeleccionCotizacion,
 )
 from applyops.domain.servicios.embudo import ORDEN_ETAPAS, Canal, Etapa, Prospecto
+from applyops.domain.servicios.metricas import MetricasSemana
 
 # Orden en que la API lista los estados siguientes: el del enum, de guardada a retirada.
 ORDEN_ESTADOS: tuple[EstadoPostulacion, ...] = tuple(EstadoPostulacion)
@@ -495,6 +504,167 @@ class ResumenSemanalSalida(BaseModel):
     @classmethod
     def desde(cls, r: ResumenSemanal) -> ResumenSemanalSalida:
         return cls(**asdict(r))
+
+
+class ContratoEntrada(BaseModel):
+    """Abre la mantención de una oportunidad ganada. Sin `plan`, el de su cotización."""
+
+    oportunidad_id: str = Field(min_length=1, max_length=32)
+    plan: str | None = Field(default=None, max_length=40)
+    inicio: date | None = None
+
+
+class CambioEstadoContratoEntrada(BaseModel):
+    """Paso a otro estado (`activo` desde pausado = reanudar); `motivo` obligatorio al terminar."""
+
+    destino: EstadoContrato
+    fecha: date | None = None
+    motivo: str | None = Field(default=None, max_length=500)
+    nota: str = Field(default="", max_length=1_000)
+
+
+class CambioPlanEntrada(BaseModel):
+    plan: str = Field(min_length=1, max_length=40)
+    fecha: date | None = None
+    nota: str = Field(default="", max_length=1_000)
+
+
+class HorasEntrada(BaseModel):
+    fecha: date | None = None
+    horas: float = Field(gt=0, le=HORAS_MAX_REGISTRO)
+    nota: str = Field(default="", max_length=1_000)
+
+
+class EventoContratoSalida(BaseModel):
+    fecha: date
+    tipo: str
+    estado_resultante: str
+    precio_mensual_usd: int
+    plan_clave: str
+    plan_nombre: str
+    horas_mes: float
+    nota: str
+
+
+class RegistroHorasSalida(BaseModel):
+    fecha: date
+    horas: float
+    nota: str
+
+
+class ResumenHorasSalida(BaseModel):
+    """Horas del mes contra el plan; `tarifa_efectiva_usd` null = sin horas (sin datos)."""
+
+    horas_usadas: float
+    horas_plan: float
+    excedidas: bool
+    tarifa_efectiva_usd: float | None
+    bajo_minimo: bool
+
+    @classmethod
+    def desde(cls, r: ResumenHorasMes) -> ResumenHorasSalida:
+        return cls(**asdict(r))
+
+
+class ContratoSalida(BaseModel):
+    """Contrato con los estados a los que puede pasar y las horas del mes en curso."""
+
+    id: str
+    oportunidad_id: str
+    prospecto_id: str
+    empresa: str
+    plan_clave: str
+    plan_nombre: str
+    precio_mensual_usd: int
+    horas_mes: float
+    inicio: date
+    fin: date | None
+    estado: str
+    motivo_termino: str | None
+    creado_en: datetime
+    actualizado_en: datetime
+    siguientes: list[str]
+    resumen_horas_mes: ResumenHorasSalida
+    historial: list[EventoContratoSalida]
+    horas: list[RegistroHorasSalida]
+
+    @classmethod
+    def desde(cls, x: ContratoConResumen) -> ContratoSalida:
+        c = x.contrato
+        return cls(
+            id=c.id,
+            oportunidad_id=c.oportunidad_id,
+            prospecto_id=c.prospecto_id,
+            empresa=c.empresa,
+            plan_clave=c.plan_clave,
+            plan_nombre=c.plan_nombre,
+            precio_mensual_usd=c.precio_mensual_usd,
+            horas_mes=c.horas_mes,
+            inicio=c.inicio,
+            fin=c.fin,
+            estado=c.estado.value,
+            motivo_termino=c.motivo_termino,
+            creado_en=c.creado_en,
+            actualizado_en=c.actualizado_en,
+            siguientes=[e.value for e in x.siguientes],
+            resumen_horas_mes=ResumenHorasSalida.desde(x.resumen_horas),
+            historial=[
+                EventoContratoSalida(
+                    fecha=e.fecha,
+                    tipo=e.tipo.value,
+                    estado_resultante=e.estado_resultante.value,
+                    precio_mensual_usd=e.precio_mensual_usd,
+                    plan_clave=e.plan_clave,
+                    plan_nombre=e.plan_nombre,
+                    horas_mes=e.horas_mes,
+                    nota=e.nota,
+                )
+                for e in c.historial
+            ],
+            horas=[RegistroHorasSalida(fecha=r.fecha, horas=r.horas, nota=r.nota) for r in c.horas],
+        )
+
+
+class ContratoSenaladoSalida(BaseModel):
+    contrato_id: str
+    empresa: str
+
+
+class MetricasServiciosSalida(BaseModel):
+    """Métricas de la semana [inicio, fin) y foto a hoy de MRR, capacidad y horas."""
+
+    inicio: datetime
+    fin: datetime
+    contactos: int
+    reuniones: int
+    propuestas: int
+    ganadas: int
+    perdidas: int
+    facturado_desarrollo_usd: int
+    altas: int
+    bajas: int
+    mrr_usd: int
+    clientes_mantencion: int
+    meta_mrr_usd: int
+    meta_clientes_mantencion: int
+    meta_contactos_semana: int
+    en_meta_contactos: bool
+    avisos_capacidad: list[str]
+    contratos_horas_excedidas: list[ContratoSenaladoSalida]
+    contratos_bajo_minimo: list[ContratoSenaladoSalida]
+
+    @classmethod
+    def desde(cls, m: MetricasSemana) -> MetricasServiciosSalida:
+        return cls(**asdict(m))
+
+
+class PuntoMrrSalida(BaseModel):
+    mes: str
+    mrr_usd: int
+
+    @classmethod
+    def desde(cls, p: PuntoMrr) -> PuntoMrrSalida:
+        return cls(mes=p.mes, mrr_usd=p.mrr_usd)
 
 
 class ErrorSalida(BaseModel):

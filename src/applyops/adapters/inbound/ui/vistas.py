@@ -1,11 +1,12 @@
-"""Vistas NiceGUI de ApplyOps: bandeja, detalle, carga manual, embudo y ajustes.
+"""Vistas NiceGUI de ApplyOps: bandeja, detalle, carga manual, embudo, contratos y ajustes.
 
 El embudo comercial (`/embudo`, `/embudo/{id}`) vive en `vistas_embudo.py`, el
 cotizador (`/cotizador`, `/cotizador/{id}`) en `vista_cotizador.py` y el
 seguimiento de postulaciones (`/postulaciones`, `/postulacion/{id}`) en
-`vistas_postulaciones.py`; las piezas compartidas (`Marcar`, `pildora`,
-`tarjeta_error`), en `comunes.py`. El detalle de una oferta ofrece «Seguir
-postulación» (o «Ver postulación» si ya se sigue).
+`vistas_postulaciones.py`, los contratos de mantención (`/contratos`, `/contrato/{id}`)
+en `vistas_contratos.py` y el panel de Servicios (`/panel`) en `vista_panel.py`; las
+piezas compartidas (`Marcar`, `pildora`, `tarjeta_error`), en `comunes.py`. El detalle
+de una oferta ofrece «Seguir postulación» (o «Ver postulación» si ya se sigue).
 
 `construir_raiz(cliente, assets)` devuelve la función raíz que recibe `ui.run`:
 arma el layout (sidebar + header con los temas de Jaime) y enruta con
@@ -31,6 +32,8 @@ from applyops.adapters.inbound.ui import temas
 from applyops.adapters.inbound.ui.cliente import ApiNoDisponibleError, ApiRechazoError, ClienteApi
 from applyops.adapters.inbound.ui.comunes import Marcar, pildora, tarjeta_error
 from applyops.adapters.inbound.ui.vista_cotizador import vista_cotizador
+from applyops.adapters.inbound.ui.vista_panel import vista_panel
+from applyops.adapters.inbound.ui.vistas_contratos import vista_contrato, vista_contratos
 from applyops.adapters.inbound.ui.vistas_embudo import vista_embudo, vista_oportunidad
 from applyops.adapters.inbound.ui.vistas_postulaciones import vista_postulacion, vista_postulaciones
 
@@ -70,6 +73,8 @@ NAV = (
     ("/postulaciones", "assignment_turned_in", "Postulaciones"),
     ("/embudo", "view_kanban", "Embudo"),
     ("/cotizador", "request_quote", "Cotizador"),
+    ("/contratos", "handshake", "Contratos"),
+    ("/panel", "insights", "Panel"),
     ("/ajustes", "palette", "Ajustes"),
 )
 
@@ -193,6 +198,9 @@ def construir_raiz(cliente: ClienteApi, assets: temas.AssetsTema) -> Callable[[]
                     "/embudo/{id}": vista_oportunidad,
                     "/cotizador": vista_cotizador,
                     "/cotizador/{id}": vista_cotizador,
+                    "/contratos": vista_contratos,
+                    "/contrato/{id}": vista_contrato,
+                    "/panel": vista_panel,
                     "/ajustes": vista_ajustes,
                 },
                 data={"cliente": cliente, "marcar": marcar, "assets": assets},

@@ -11,7 +11,9 @@ timeout en toda llamada. Los errores salen tipados:
 
 Desde la 0.5.0 cubre también el embudo comercial (prospectos y oportunidades) y
 desde la 0.6.0 el cotizador (catálogo, simular, guardar y propuesta en Markdown) y
-desde la 0.7.0 el seguimiento de postulaciones (alta, estado, notas, resumen semanal).
+desde la 0.7.0 el seguimiento de postulaciones (alta, estado, notas, resumen semanal) y
+desde la 0.8.0 los contratos de mantención (alta, estado, plan, horas), las métricas de
+la semana y la serie de MRR.
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
 """
@@ -190,6 +192,65 @@ class ClienteApi:
 
     async def borrar_postulacion(self, id: str) -> None:
         await self._pedir("DELETE", f"/postulaciones/{id}")
+
+    async def abrir_contrato(
+        self, oportunidad_id: str, plan: str | None = None, inicio: str | None = None
+    ) -> dict[str, Any]:
+        cuerpo = {"oportunidad_id": oportunidad_id, "plan": plan, "inicio": inicio}
+        datos: dict[str, Any] = await self._pedir("POST", "/contratos", json=cuerpo)
+        return datos
+
+    async def listar_contratos(self, estado: str | None = None) -> list[dict[str, Any]]:
+        params = {"estado": estado} if estado else None
+        datos: list[dict[str, Any]] = await self._pedir("GET", "/contratos", params=params)
+        return datos
+
+    async def obtener_contrato(self, id: str) -> dict[str, Any]:
+        datos: dict[str, Any] = await self._pedir("GET", f"/contratos/{id}")
+        return datos
+
+    async def contratos_de_oportunidad(self, oportunidad_id: str) -> list[dict[str, Any]]:
+        datos: list[dict[str, Any]] = await self._pedir(
+            "GET", f"/oportunidades/{oportunidad_id}/contratos"
+        )
+        return datos
+
+    async def cambiar_estado_contrato(
+        self,
+        id: str,
+        destino: str,
+        motivo: str | None = None,
+        nota: str = "",
+        fecha: str | None = None,
+    ) -> dict[str, Any]:
+        cuerpo = {"destino": destino, "motivo": motivo, "nota": nota, "fecha": fecha}
+        datos: dict[str, Any] = await self._pedir("POST", f"/contratos/{id}/estado", json=cuerpo)
+        return datos
+
+    async def cambiar_plan_contrato(
+        self, id: str, plan: str, nota: str = "", fecha: str | None = None
+    ) -> dict[str, Any]:
+        cuerpo = {"plan": plan, "nota": nota, "fecha": fecha}
+        datos: dict[str, Any] = await self._pedir("POST", f"/contratos/{id}/plan", json=cuerpo)
+        return datos
+
+    async def registrar_horas_contrato(
+        self, id: str, horas: float, nota: str = "", fecha: str | None = None
+    ) -> dict[str, Any]:
+        cuerpo = {"horas": horas, "nota": nota, "fecha": fecha}
+        datos: dict[str, Any] = await self._pedir("POST", f"/contratos/{id}/horas", json=cuerpo)
+        return datos
+
+    async def metricas_servicios(self, semana: str | None = None) -> dict[str, Any]:
+        params = {"semana": semana} if semana else None
+        datos: dict[str, Any] = await self._pedir("GET", "/metricas/servicios", params=params)
+        return datos
+
+    async def serie_mrr(self, meses: int = 12) -> list[dict[str, Any]]:
+        datos: list[dict[str, Any]] = await self._pedir(
+            "GET", "/metricas/mrr", params={"meses": meses}
+        )
+        return datos
 
     async def estado(self) -> dict[str, Any]:
         """Versión de la API (`/health`) y si su base responde (`/ready`), sin lanzar."""
