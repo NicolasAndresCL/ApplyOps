@@ -2,13 +2,14 @@
 
 Recolecta ofertas de fuentes con API pública, las puntúa contra el perfil,
 adapta CV y carta y lleva el seguimiento. Desde la 0.5.0 lleva también el
-embudo comercial del módulo Servicios. Ninguna parte del sistema postula ni
+embudo comercial del módulo Servicios, y desde la 0.7.0 el seguimiento
+de postulaciones. Ninguna parte del sistema postula ni
 contacta a nadie: el clic final siempre lo da una persona.
 
 `__version__` es una de las fuentes de la versión; `tests/test_version.py`
 verifica que coincida con pyproject, README y CHANGELOG.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-11-29
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
 """
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"

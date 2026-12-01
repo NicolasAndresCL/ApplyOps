@@ -6,6 +6,32 @@ Todos los cambios relevantes de ApplyOps. Formato
 
 ## [Sin publicar]
 
+## [0.7.0] — 2026-12-01
+
+Hito 4: **seguimiento de postulaciones**. Lo que pasa después de postular deja de vivir en la memoria y se
+mide contra la meta de 5–10 postulaciones dirigidas por semana
+([ADR 0004](docs/adr/0004-seguimiento-de-postulaciones.md)).
+
+### Añadido
+- (minor) **Postulaciones** (`domain/postulaciones.py`): siete estados (guardada → postulada → entrevista →
+  oferta → aceptada, más rechazada y retirada) con transiciones explícitas, historial de eventos y notas
+  (las rondas de entrevista se anotan). Al crearla se guarda una **foto de la oferta** (título, empresa,
+  URL), sin FK: sobrevive si la oferta vence. Una postulación por oferta.
+- (minor) **Recordatorio de seguimiento en la app**: en postulada, entrevista u oferta, tras **7 días** sin
+  actividad «toca seguimiento»; anotar reinicia el plazo. Nada se envía (ADR 0001).
+- (minor) **Resumen semanal** por eventos del historial, de lunes a lunes en `America/Santiago`:
+  postuladas contra la meta, entrevistas, ofertas, rechazos, pendientes de seguimiento y **tasa de
+  respuesta** (`null` sin datos, no 0 %).
+- (minor) API: `POST/GET /postulaciones` (filtros `estado` y `seguimiento`),
+  `GET /postulaciones/resumen-semanal?semana=`, `GET/DELETE /postulaciones/{id}`,
+  `POST /postulaciones/{id}/estado`, `POST /postulaciones/{id}/notas` y `GET /ofertas/{clave}/postulacion`.
+  Errores `postulacion_invalida` (422), `postulacion_no_encontrada` (404) y `postulacion_duplicada` (409).
+- (minor) UI **Postulaciones** (`/postulaciones`, `/postulacion/{id}`): resumen de la semana, filtros, insignia
+  «Toca seguimiento», avance de estado, notas, historial y borrado; botón «Seguir postulación» / «Ver
+  postulación» en el detalle de la oferta.
+- Migración `0005` (expand): tabla `postulaciones` con `UNIQUE(oferta_clave)`.
+- Dependencia `tzdata`: Windows y la imagen slim no traen la base de zonas horarias.
+
 ## [0.6.0] — 2026-11-29
 
 Cotizador del módulo Servicios y una tanda de pendientes de robustez.
