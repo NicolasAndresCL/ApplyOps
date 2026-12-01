@@ -10,9 +10,10 @@ timeout en toda llamada. Los errores salen tipados:
 - `ApiRechazoError`: la API respondió con su contrato de error (`codigo`, `mensaje`).
 
 Desde la 0.5.0 cubre también el embudo comercial (prospectos y oportunidades) y
-desde la 0.6.0 el cotizador (catálogo, simular, guardar y propuesta en Markdown).
+desde la 0.6.0 el cotizador (catálogo, simular, guardar y propuesta en Markdown) y
+desde la 0.7.0 el seguimiento de postulaciones (alta, estado, notas, resumen semanal).
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-11-29
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
 """
 
 from __future__ import annotations
@@ -26,6 +27,8 @@ from applyops import __version__
 # Una recolección con una fuente tarda ~7 s; con más fuentes, más. El resto es instantáneo.
 TIMEOUT_SEGUNDOS = 10.0
 TIMEOUT_RECOLECCION_SEGUNDOS = 120.0
+# Código con que la API dice «esta oferta aún no se sigue» (no es un fallo para la UI).
+CODIGO_POSTULACION_AUSENTE = "postulacion_no_encontrada"
 
 
 class ApiNoDisponibleError(Exception):
@@ -134,6 +137,59 @@ class ClienteApi:
         """Borrador en Markdown de la cotización guardada."""
         texto: str = await self._pedir("GET", f"/oportunidades/{id}/propuesta", como_texto=True)
         return texto
+
+    async def crear_postulacion(self, oferta_clave: str, nota: str = "") -> dict[str, Any]:
+        cuerpo = {"oferta_clave": oferta_clave, "nota": nota}
+        datos: dict[str, Any] = await self._pedir("POST", "/postulaciones", json=cuerpo)
+        return datos
+
+    async def listar_postulaciones(
+        self, estado: str | None = None, seguimiento: bool = False
+    ) -> list[dict[str, Any]]:
+        params: dict[str, Any] = {"seguimiento": str(seguimiento).lower()}
+        if estado:
+            params["estado"] = estado
+        datos: list[dict[str, Any]] = await self._pedir("GET", "/postulaciones", params=params)
+        return datos
+
+    async def resumen_semanal(self, semana: str | None = None) -> dict[str, Any]:
+        params = {"semana": semana} if semana else None
+        datos: dict[str, Any] = await self._pedir(
+            "GET", "/postulaciones/resumen-semanal", params=params
+        )
+        return datos
+
+    async def obtener_postulacion(self, id: str) -> dict[str, Any]:
+        datos: dict[str, Any] = await self._pedir("GET", f"/postulaciones/{id}")
+        return datos
+
+    async def postulacion_de_oferta(self, clave: str) -> dict[str, Any] | None:
+        """La postulación que sigue esa oferta, o None si aún no se sigue."""
+        try:
+            datos: dict[str, Any] = await self._pedir("GET", f"/ofertas/{clave}/postulacion")
+        except ApiRechazoError as error:
+            if error.codigo == CODIGO_POSTULACION_AUSENTE:
+                return None
+            raise
+        return datos
+
+    async def mover_postulacion(
+        self, id: str, destino: str, nota: str = "", motivo: str | None = None
+    ) -> dict[str, Any]:
+        cuerpo = {"destino": destino, "nota": nota, "motivo": motivo}
+        datos: dict[str, Any] = await self._pedir(
+            "POST", f"/postulaciones/{id}/estado", json=cuerpo
+        )
+        return datos
+
+    async def anotar_postulacion(self, id: str, texto: str) -> dict[str, Any]:
+        datos: dict[str, Any] = await self._pedir(
+            "POST", f"/postulaciones/{id}/notas", json={"texto": texto}
+        )
+        return datos
+
+    async def borrar_postulacion(self, id: str) -> None:
+        await self._pedir("DELETE", f"/postulaciones/{id}")
 
     async def estado(self) -> dict[str, Any]:
         """Versión de la API (`/health`) y si su base responde (`/ready`), sin lanzar."""

@@ -1,9 +1,9 @@
-"""Piezas de UI que comparten las vistas de ofertas y del embudo comercial.
+"""Piezas de UI que comparten las vistas de ofertas, del embudo y de postulaciones.
 
-Viven aparte para que `vistas.py` (layout y bandeja) y `vistas_embudo.py` las usen
-sin importarse entre sí.
+Viven aparte para que `vistas.py` (layout y bandeja), `vistas_embudo.py` y
+`vistas_postulaciones.py` las usen sin importarse entre sí.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-11-29
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
 """
 
 from __future__ import annotations
@@ -16,11 +16,15 @@ from nicegui import ui
 Marcar = Callable[[str | None, str], None]
 
 
-def pildora(texto: str, icono: str) -> None:
-    """Dato corto con icono, neutro: legible con cualquier acento (en Gear 5 es casi blanco)."""
-    with ui.row().classes("ao-pildora items-center no-wrap gap-1"):
+def pildora(texto: str, icono: str) -> ui.row:
+    """Dato corto con icono, neutro: legible con cualquier acento (en Gear 5 es casi blanco).
+
+    Devuelve la fila para que quien la necesite le ponga un `.mark(...)` en los tests.
+    """
+    with ui.row().classes("ao-pildora items-center no-wrap gap-1") as fila:
         ui.icon(icono, size="16px").classes("ao-accent")
         ui.label(texto)
+    return fila
 
 
 def tarjeta_error(mensaje: str, reintentar: Callable[[], Awaitable[None]]) -> None:

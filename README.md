@@ -1,19 +1,20 @@
 # ApplyOps — búsqueda de trabajo continua, dirigida y con el clic final humano
 
 [![CI](https://github.com/NicolasAndresCL/ApplyOps/actions/workflows/ci.yml/badge.svg)](https://github.com/NicolasAndresCL/ApplyOps/actions/workflows/ci.yml)
-![Versión](https://img.shields.io/badge/versi%C3%B3n-0.6.0-blue)
+![Versión](https://img.shields.io/badge/versi%C3%B3n-0.7.0-blue)
 ![Python](https://img.shields.io/badge/python-3.14-3776AB)
 
 | | |
 |---|---|
-| **Versión** | 0.6.0 |
-| **Fecha** | 29 de noviembre de 2026 |
+| **Versión** | 0.7.0 |
+| **Fecha** | 1 de diciembre de 2026 |
 | **Autor** | [Nicolás Andrés Cano Leal](#autor) |
 
 ApplyOps automatiza **lo que conviene automatizar** de una búsqueda de trabajo: **recolectar ofertas**
 de fuentes con API pública, **puntuarlas contra el perfil** (stack, sueldo, modalidad, seniority,
 idioma) con un desglose que explica cada punto, **generar CV y carta adaptados** a cada una y **llevar
-el seguimiento** (postulada, entrevista, respuesta). Lo que **no** hace es postular: el clic final
+el seguimiento** (postulada, entrevista, respuesta, con recordatorio a los 7 días y resumen semanal contra
+la meta de 5–10 postulaciones). Lo que **no** hace es postular: el clic final
 siempre lo da una persona ([ADR 0001](docs/adr/0001-fuentes-legitimas-y-clic-humano.md)).
 
 Desde la 0.5.0 también sirve para **vender servicios** (apps llave en mano con mantención): un
@@ -39,10 +40,10 @@ anota lo que hiciste y la propuesta la envías tú
 | 1 | Recolección Get on Board + scoring + API | ✅ 0.2.0 |
 | 2 | UI NiceGUI: bandeja priorizada, detalle con desglose, carga manual (LinkedIn, Indeed…) y temas | ✅ 0.3.0 |
 | 3 | CV y carta adaptados (plantilla + Claude, sin inventar hechos) → PDF | ⏳ |
-| 4 | Seguimiento: estados, historial, recordatorios, resumen semanal | ⏳ |
+| 4 | Seguimiento: estados, historial, recordatorios, resumen semanal | ✅ 0.7.0 |
 | 5 | Más fuentes y ATS de empresas objetivo, circuit breaker, métricas | ⏳ |
 | 6 | Despliegue en el VPS (Traefik, backups, aviso diario por Telegram vía n8n) | ⏳ |
-| S | Servicios: embudo de prospectos (✅ 0.5.0), cotizador (✅ 0.6.0), contratos y MRR (0.7.0), fuentes de oportunidades (0.8.0), sin contacto automatizado ([ADR 0003](docs/adr/0003-embudo-comercial-sin-contacto-automatizado.md)) | ⏳ |
+| S | Servicios: embudo de prospectos (✅ 0.5.0), cotizador (✅ 0.6.0), contratos y MRR (0.8.0), fuentes de oportunidades (0.10.0), sin contacto automatizado ([ADR 0003](docs/adr/0003-embudo-comercial-sin-contacto-automatizado.md)) | ⏳ |
 
 ## Arquitectura
 
@@ -53,13 +54,15 @@ ApplyOps/
 │   │   ├── oferta.py            # Oferta normalizada + invariantes; clave natural fuente:id
 │   │   ├── perfil.py            # criterios de búsqueda y pesos (deben sumar 100)
 │   │   ├── scoring.py           # puntuar(): función pura, desglose explicable
-│   │   ├── puertos.py           # Protocol: FuenteOfertas, RepoOfertas
+│   │   ├── postulaciones.py     # estados, historial, toca_seguimiento() y resumir_semana() puros
+│   │   ├── puertos.py           # Protocol: FuenteOfertas, RepoOfertas, RepoPostulaciones
 │   │   ├── errores.py           # errores tipados; cada uno con su `codigo`
 │   │   └── servicios/           # embudo.py (etapas) · cotizacion.py (cotizar() puro) · puertos.py
 │   ├── application/
 │   │   ├── recolectar.py        # recorre fuentes, deduplica, puntúa y guarda; degrada por fuente
 │   │   ├── registrar_manual.py  # oferta copiada a mano; clave = hash de la URL sin rastreo
 │   │   ├── consultar.py         # bandeja priorizada y detalle
+│   │   ├── postulaciones.py     # SeguirPostulaciones: foto de la oferta, estados, semana en hora de Chile
 │   │   └── servicios/           # embudo.py (GestionarEmbudo) · cotizador.py (guardar y propuesta)
 │   ├── adapters/
 │   │   ├── inbound/api/         # routers FastAPI, esquemas (contrato), errores, correlation id
@@ -68,6 +71,7 @@ ApplyOps/
 │   │   │   ├── vistas.py        # bandeja, detalle, carga manual y ajustes (ui.sub_pages)
 │   │   │   ├── vistas_embudo.py # kanban por etapa y detalle de oportunidad con historial
 │   │   │   ├── vista_cotizador.py # cotización en vivo, guardado y propuesta copiable
+│   │   │   ├── vistas_postulaciones.py # resumen semanal, «toca seguimiento», estados e historial
 │   │   │   ├── comunes.py       # piezas compartidas: pildora, tarjeta_error, Marcar
 │   │   │   ├── temas/           # paletas y pieles: Jaime (Mugiwara, Gear 5, Zoro, Eren) + Cian (portafolio)
 │   │   │   └── main.py          # composition root de la UI
@@ -76,6 +80,7 @@ ApplyOps/
 │   │       ├── http_resiliente.py   # timeout, reintento con backoff + jitter, errores tipados
 │   │       ├── repo_sqlalchemy.py   # repositorio idempotente
 │   │       ├── repo_embudo_sqlalchemy.py # prospectos y oportunidades; borrado real en cascada
+│   │       ├── repo_postulaciones_sqlalchemy.py # una por oferta (UNIQUE → 409); historial en JSON
 │   │       ├── catalogo_yaml.py     # carga y valida perfil/catalogo_servicios.yaml
 │   │       └── perfil_yaml.py       # carga y valida perfil/busqueda.yaml con Pydantic
 │   ├── infra/                   # settings, logs JSON, motor de BD, recolección programada
@@ -85,7 +90,7 @@ ApplyOps/
 ├── assets/temas/                # imágenes de los personajes: NO versionadas (derechos de autor)
 ├── scripts/                     # ci_local.ps1 (clon del CI) · importar_temas_jaime.ps1
 ├── tests/{unit,integration,ui}  # ui: NiceGUI simulado contra la API real sobre fakes
-├── docs/adr/                    # 0001 fuentes legítimas y clic humano · 0002 scoring explicable · 0003 embudo sin contacto automatizado
+├── docs/adr/                    # 0001 fuentes legítimas y clic humano · 0002 scoring explicable · 0003 embudo sin contacto automatizado · 0004 seguimiento de postulaciones
 ├── docs/runbooks/               # fuente-sin-datos
 ├── Dockerfile                   # multi-stage, no-root, HEALTHCHECK a /health
 └── docker-compose.yml           # api + PostgreSQL 16 con healthcheck; migra al arrancar
@@ -142,6 +147,13 @@ python -m applyops.adapters.inbound.ui.main               # UI en :8080 (otra te
 | GET | `/ofertas/{clave}` | Detalle con descripción y desglose del puntaje. |
 | POST | `/ofertas` | Carga a mano una oferta (LinkedIn, Indeed…); 201 con la oferta puntuada. La misma URL actualiza. |
 | POST | `/recolecciones` | Recolecta de todas las fuentes y devuelve el resumen por fuente. |
+| GET | `/postulaciones` | Postulaciones, actividad más reciente primero. Query: `estado`, `seguimiento=true` (solo las que tocan seguimiento). |
+| POST | `/postulaciones` | Empieza a seguir una oferta (`oferta_clave`, `nota` opcional): nace «guardada» con la foto de la oferta; 201. |
+| GET | `/postulaciones/resumen-semanal` | Resumen de la semana (lunes a lunes, hora de Chile) que contiene `semana` (fecha; por defecto hoy). |
+| GET / DELETE | `/postulaciones/{id}` | Detalle con historial, `siguientes`, `proximo_seguimiento` y `toca_seguimiento`; o borrado real (204). |
+| POST | `/postulaciones/{id}/estado` | Registra el paso a otro estado (`destino`, `nota`, `motivo` opcional al cerrar). |
+| POST | `/postulaciones/{id}/notas` | Suma una nota (p. ej. una ronda de entrevista); reinicia el plazo de seguimiento. |
+| GET | `/ofertas/{clave}/postulacion` | La postulación de esa oferta, o 404 si aún no se sigue. |
 | GET / POST | `/prospectos` | Lista (más recientes primero) o registra un prospecto: empresa, canal y contacto comercial. |
 | DELETE | `/prospectos/{id}` | Borrado real del prospecto y sus oportunidades (solicitud de supresión); 204. |
 | GET | `/oportunidades` | Embudo con su prospecto; query `etapa` para una sola columna. |
@@ -166,9 +178,12 @@ Todo error tiene la misma forma; el cliente distingue por `codigo`:
 | `recoleccion_en_curso` | 409 | Ya hay una recolección corriendo (manual o programada). |
 | `entrada_invalida` | 422 | El cuerpo no cumple el esquema (URL mal formada, campo faltante…). |
 | `oferta_invalida` | 422 | Los datos violan una regla de la oferta (sueldo mínimo mayor que el máximo). |
+| `postulacion_no_encontrada` | 404 | El id no existe, o la oferta aún no tiene postulación. |
+| `postulacion_invalida` | 422 | Nota vacía, o falta título o URL. |
+| `postulacion_duplicada` | 409 | Esa oferta ya tiene postulación. |
 | `prospecto_no_encontrado` / `oportunidad_no_encontrada` | 404 | El id del embudo no existe. |
 | `prospecto_invalido` | 422 | Empresa o título vacíos, o monto negativo. |
-| `transicion_invalida` | 409 | La etapa destino no está permitida desde la actual, o falta el motivo de pérdida. |
+| `transicion_invalida` | 409 | La etapa o el estado destino no está permitido desde el actual, o falta el motivo de pérdida. |
 | `cotizacion_invalida` | 422 | Paquete, extra o plan que no está en el catálogo. |
 | `cotizacion_no_guardada` | 404 | La oportunidad aún no tiene cotización. |
 | `ruta_no_encontrada` / `metodo_no_permitido` | 404 / 405 | La ruta o el método no existen. |
@@ -182,7 +197,14 @@ Cada respuesta trae `X-Correlation-ID` (se respeta el que envíe el cliente) y l
   puntaje mínimo, **idioma que pide la oferta** (Get on Board no lo publica en ~6 de cada 10: esas salen con
   «No indica»), «Ver descartadas» (con su motivo) y **Recolectar ahora**.
 - **Detalle:** datos de la oferta, **por qué tiene ese puntaje** (una barra por componente con su
-  explicación) y **Abrir la oferta para postular**, que lleva al portal: el clic final es tuyo.
+  explicación) y **Abrir la oferta para postular**, que lleva al portal: el clic final es tuyo. Con
+  **Seguir postulación** empiezas a llevar su seguimiento (o **Ver postulación** si ya la sigues).
+- **Postulaciones:** arriba, el resumen de la semana (postuladas contra la meta 5–10, entrevistas, ofertas,
+  tasa de respuesta y cuántas tocan seguimiento); abajo, la lista con filtro por estado y «Solo toca
+  seguimiento». En el detalle se registra cada avance con una nota (cerrar como rechazada o retirada admite
+  motivo), se anotan las rondas de entrevista, se ve el historial y se puede borrar. Tras **7 días** sin
+  actividad en postulada, entrevista u oferta aparece la insignia **Toca seguimiento**: el aviso es solo en la
+  app y escribirle a la empresa lo haces tú.
 - **Cargar oferta:** formulario para ofertas de portales sin API; la API la puntúa igual que a las
   recolectadas.
 - **Embudo:** kanban con una columna por etapa (identificado → contactado → reunión → propuesta →
@@ -248,7 +270,7 @@ nuevo con Python 3.14 (el runner solo ve lo versionado):
 
 1. `ruff check` y `ruff format --check`.
 2. `mypy` estricto (con el plugin de Pydantic).
-3. `pytest` con cobertura mínima del **80 %**: hoy **276 tests, 98 %**, en ~21 s. En CI los de
+3. `pytest` con cobertura mínima del **80 %**: hoy **390 tests, 97 %**, en ~25 s. En CI los de
    integración corren contra **PostgreSQL 16** (`DATABASE_URL_TEST`); en local, contra SQLite si no está
    definida. El esquema de prueba se crea **con las migraciones**, y un test compara modelos y
    migraciones. Los de la UI usan el `User` simulado de NiceGUI hablando por `httpx.ASGITransport` con la
@@ -282,6 +304,10 @@ corrida con **0 nuevas** (idempotente).
 - **El embudo no contacta a nadie** ([ADR 0003](docs/adr/0003-embudo-comercial-sin-contacto-automatizado.md)):
   registra lo que la persona hizo y guarda datos mínimos del prospecto, con borrado real. El historial de
   etapas va en JSON dentro de la oportunidad (pocas filas, siempre se leen juntas).
+- **El seguimiento registra, no envía** ([ADR 0004](docs/adr/0004-seguimiento-de-postulaciones.md)): la
+  postulación guarda una foto de la oferta (sin FK, sobrevive a su vencimiento), el resumen cuenta eventos
+  del historial en semanas de hora de Chile (un domingo 23:30 no cae en el lunes UTC) y la tasa de respuesta
+  sin datos es `null`, no 0 %.
 - **Cotizar es una función pura, como puntuar.** `cotizar(catalogo, seleccion)` da siempre lo mismo y avisa
   si la tarifa efectiva (total / horas en el peor caso) cae bajo tu mínimo. La oportunidad guarda la
   selección, no los montos: se recalcula con el catálogo vigente (la propuesta enviada es la que vale).
@@ -297,4 +323,4 @@ Backend Engineer → SRE | Python · Django · Kubernetes · Terraform · CI/CD
 - Portafolio: [nicolasandrescl.github.io](https://nicolasandrescl.github.io/)
 - Correo: [nicolas.cano.leal@gmail.com](mailto:nicolas.cano.leal@gmail.com)
 
-ApplyOps v0.6.0 · 29 de noviembre de 2026
+ApplyOps v0.7.0 · 1 de diciembre de 2026

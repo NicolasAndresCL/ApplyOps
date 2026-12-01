@@ -1,8 +1,11 @@
 """Vistas NiceGUI de ApplyOps: bandeja, detalle, carga manual, embudo y ajustes.
 
 El embudo comercial (`/embudo`, `/embudo/{id}`) vive en `vistas_embudo.py`, el
-cotizador (`/cotizador`, `/cotizador/{id}`) en `vista_cotizador.py`; las
-piezas compartidas (`Marcar`, `pildora`, `tarjeta_error`), en `comunes.py`.
+cotizador (`/cotizador`, `/cotizador/{id}`) en `vista_cotizador.py` y el
+seguimiento de postulaciones (`/postulaciones`, `/postulacion/{id}`) en
+`vistas_postulaciones.py`; las piezas compartidas (`Marcar`, `pildora`,
+`tarjeta_error`), en `comunes.py`. El detalle de una oferta ofrece «Seguir
+postulación» (o «Ver postulación» si ya se sigue).
 
 `construir_raiz(cliente, assets)` devuelve la función raíz que recibe `ui.run`:
 arma el layout (sidebar + header con los temas de Jaime) y enruta con
@@ -14,7 +17,7 @@ parámetro; `marcar` es propio de cada cliente (resalta el menú y fija el títu
 La UI no decide nada de negocio: todo sale de la API por `ClienteApi`. Ningún
 botón postula: «Abrir la oferta» lleva al portal y el clic final es humano.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-11-29
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
 """
 
 import json
@@ -29,6 +32,7 @@ from applyops.adapters.inbound.ui.cliente import ApiNoDisponibleError, ApiRechaz
 from applyops.adapters.inbound.ui.comunes import Marcar, pildora, tarjeta_error
 from applyops.adapters.inbound.ui.vista_cotizador import vista_cotizador
 from applyops.adapters.inbound.ui.vistas_embudo import vista_embudo, vista_oportunidad
+from applyops.adapters.inbound.ui.vistas_postulaciones import vista_postulacion, vista_postulaciones
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +67,7 @@ UMBRAL_MEDIO = 50
 NAV = (
     ("/", "inbox", "Bandeja"),
     ("/nueva", "add_link", "Cargar oferta"),
+    ("/postulaciones", "assignment_turned_in", "Postulaciones"),
     ("/embudo", "view_kanban", "Embudo"),
     ("/cotizador", "request_quote", "Cotizador"),
     ("/ajustes", "palette", "Ajustes"),
@@ -182,6 +187,8 @@ def construir_raiz(cliente: ClienteApi, assets: temas.AssetsTema) -> Callable[[]
                     "/": vista_bandeja,
                     "/oferta/{clave}": vista_detalle,
                     "/nueva": vista_nueva,
+                    "/postulaciones": vista_postulaciones,
+                    "/postulacion/{id}": vista_postulacion,
                     "/embudo": vista_embudo,
                     "/embudo/{id}": vista_oportunidad,
                     "/cotizador": vista_cotizador,
@@ -340,6 +347,22 @@ async def vista_detalle(cliente: ClienteApi, marcar: Marcar, clave: str) -> None
         tarjeta_error(str(error), lambda: vista_detalle(cliente, marcar, clave))
         return
     marcar(None, o["empresa"])
+    try:
+        seguimiento = await cliente.postulacion_de_oferta(clave)
+    except ApiRechazoError, ApiNoDisponibleError:
+        seguimiento = None  # sin dato, se ofrece seguir; si ya existía, la API responde 409
+
+    async def seguir() -> None:
+        try:
+            nueva = await cliente.crear_postulacion(clave)
+        except ApiRechazoError as error:
+            ui.notify(error.mensaje, type="warning", multi_line=True)
+            return
+        except ApiNoDisponibleError as error:
+            ui.notify(str(error), type="negative")
+            return
+        ui.notify("Postulación creada", type="positive")
+        ui.navigate.to(f"/postulacion/{nueva['id']}")
 
     with ui.card().classes("ao-card w-full q-pa-lg"):
         with ui.row().classes("w-full items-start no-wrap gap-4"):
@@ -370,6 +393,17 @@ async def vista_detalle(cliente: ClienteApi, marcar: Marcar, clave: str) -> None
                 "Abrir la oferta para postular", icon="open_in_new",
                 on_click=lambda: ui.navigate.to(o["url"], new_tab=True),
             ).classes("ao-btn ao-btn-primary").mark("abrir-oferta")  # fmt: skip
+            if seguimiento is None:
+                ui.button(
+                    "Seguir postulación", icon="assignment_turned_in", on_click=seguir
+                ).classes("ao-btn").props("outline").mark("seguir-postulacion")
+            else:
+                id_seguida = seguimiento["id"]
+                ui.button(
+                    "Ver postulación",
+                    icon="assignment_turned_in",
+                    on_click=lambda: ui.navigate.to(f"/postulacion/{id_seguida}"),
+                ).classes("ao-btn").props("outline").mark("ver-postulacion")
             ui.button("Volver", icon="arrow_back", on_click=lambda: ui.navigate.to("/")).classes(
                 "ao-btn"
             ).props("flat")

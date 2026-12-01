@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "applyops"
-version = "0.6.0"
+version = "0.7.0"
 description = "Búsqueda de trabajo continua y dirigida: recolecta ofertas, las puntúa contra el perfil, adapta CV y carta y lleva el seguimiento. El clic de postular es humano."
 readme = "README.md"
 requires-python = ">=3.14"
@@ -20,6 +20,7 @@ dependencies = [
     "httpx>=0.28",
     "pyyaml>=6.0",
     "nicegui>=4.1",
+    "tzdata>=2024.1",  # base de zonas horarias: Windows y la imagen slim de Docker no la traen
 ]
 
 [project.optional-dependencies]

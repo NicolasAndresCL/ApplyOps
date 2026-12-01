@@ -5,9 +5,10 @@ en un handler central (uno por tipo) y la recolección decide si degradar o
 cortar según el tipo, sin inspeccionar mensajes.
 
 Desde la 0.5.0 suma los errores del embudo comercial (prospectos, oportunidades
-y transiciones de etapa) y desde la 0.6.0 los del cotizador.
+y transiciones de etapa) desde la 0.6.0 los del cotizador y desde la 0.7.0 los del seguimiento
+de postulaciones (inválida, no encontrada y duplicada).
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-11-29
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
 """
 
 from __future__ import annotations
@@ -117,3 +118,30 @@ class TransicionInvalidaError(ApplyOpsError):
         super().__init__(f"No se puede pasar de «{desde}» a «{hacia}»{detalle}")
         self.desde = desde
         self.hacia = hacia
+
+
+class PostulacionInvalidaError(ApplyOpsError):
+    """Una postulación viola una invariante (sin título o URL) o la nota viene vacía."""
+
+    codigo = "postulacion_invalida"
+
+
+class PostulacionNoEncontradaError(ApplyOpsError):
+    """No existe una postulación con ese id (o para esa oferta)."""
+
+    codigo = "postulacion_no_encontrada"
+
+    def __init__(self, referencia: str, por_oferta: bool = False) -> None:
+        origen = "para la oferta" if por_oferta else "con id"
+        super().__init__(f"No existe una postulación {origen} {referencia!r}")
+        self.referencia = referencia
+
+
+class PostulacionDuplicadaError(ApplyOpsError):
+    """Ya existe una postulación para esa oferta (una por oferta)."""
+
+    codigo = "postulacion_duplicada"
+
+    def __init__(self, oferta_clave: str) -> None:
+        super().__init__(f"Ya existe una postulación para la oferta {oferta_clave!r}")
+        self.oferta_clave = oferta_clave

@@ -4,10 +4,11 @@ Solo el adaptador de persistencia y Alembic importan este módulo: el dominio
 no sabe que existe. Los tipos son portables (JSON genérico, no JSONB) para que
 los tests de integración corran igual en SQLite y en PostgreSQL.
 
-Tablas: `ofertas` (búsqueda de empleo) y, desde la 0.5.0, `prospectos` y
-`oportunidades` (embudo comercial del módulo Servicios).
+Tablas: `ofertas` (búsqueda de empleo), desde la 0.5.0 `prospectos` y
+`oportunidades` (embudo comercial del módulo Servicios) y desde la 0.7.0
+`postulaciones` (seguimiento de las ofertas que se postulan).
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-11-29
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
 """
 
 from __future__ import annotations
@@ -15,7 +16,16 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import (
+    JSON,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -95,4 +105,31 @@ class OportunidadFila(Base):
     __table_args__ = (
         Index("ix_oportunidades_etapa", "etapa"),
         Index("ix_oportunidades_prospecto_id", "prospecto_id"),
+    )
+
+
+class PostulacionFila(Base):
+    """Seguimiento de una oferta. Sin FK a `ofertas`: la foto sobrevive si la oferta se borra.
+
+    `oferta_clave` es UNIQUE (una postulación por oferta); `historial` = eventos en JSON.
+    """
+
+    __tablename__ = "postulaciones"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    oferta_clave: Mapped[str] = mapped_column(String(300))
+    titulo: Mapped[str] = mapped_column(String(300))
+    empresa: Mapped[str] = mapped_column(String(200))
+    url: Mapped[str] = mapped_column(String(1000))
+    estado: Mapped[str] = mapped_column(String(20))
+    postulada_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    motivo_cierre: Mapped[str | None] = mapped_column(String(500))
+    historial: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    creada_en: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    actualizada_en: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        UniqueConstraint("oferta_clave", name="uq_postulaciones_oferta_clave"),
+        Index("ix_postulaciones_estado", "estado"),
+        Index("ix_postulaciones_actualizada_en", "actualizada_en"),
     )
