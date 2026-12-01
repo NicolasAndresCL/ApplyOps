@@ -4,8 +4,9 @@ Registra lo que la persona hizo (guardó una oferta, postuló, tuvo una entrevis
 recibió respuesta); no postula ni contacta a nadie (ADR 0001). Al crear toma una
 FOTO de la oferta (título, empresa, URL) para que la postulación siga legible
 aunque la oferta venza. El reloj y el generador de ids se inyectan para que los
-tests sean deterministas. La semana del resumen va de lunes a lunes en la zona
-horaria del usuario, no en UTC: un domingo 23:30 en Chile ya es lunes en UTC.
+tests sean deterministas. La semana del resumen la calcula `domain/semanas.py`
+(lunes a lunes en la zona horaria del usuario, no en UTC: un domingo 23:30 en
+Chile ya es lunes en UTC).
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
 """
@@ -16,7 +17,7 @@ import logging
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 from applyops.domain.errores import PostulacionDuplicadaError
@@ -29,12 +30,12 @@ from applyops.domain.postulaciones import (
     toca_seguimiento,
 )
 from applyops.domain.puertos import RepoOfertas, RepoPostulaciones
+from applyops.domain.semanas import semana_que_contiene
 
 logger = logging.getLogger(__name__)
 
 LARGO_ID = 16
 ZONA_DEFECTO = "America/Santiago"
-DIAS_SEMANA = 7
 
 
 def _id_aleatorio() -> str:
@@ -150,7 +151,5 @@ class SeguirPostulaciones:
         """
         ahora = self._reloj()
         dia = referencia if referencia is not None else ahora.astimezone(self._zona).date()
-        lunes = dia - timedelta(days=dia.weekday())
-        inicio = datetime.combine(lunes, time.min, tzinfo=self._zona)
-        fin = datetime.combine(lunes + timedelta(days=DIAS_SEMANA), time.min, tzinfo=self._zona)
+        inicio, fin = semana_que_contiene(dia, self._zona)
         return resumir_semana(self._repo.listar(), inicio, fin, ahora)

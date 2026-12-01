@@ -11,7 +11,9 @@ Desde la 0.5.0 arma también el embudo comercial del módulo Servicios
 (repositorio sobre las mismas sesiones y router `/prospectos`, `/oportunidades`)
 y desde la 0.6.0 el cotizador, con el catálogo de `perfil/catalogo_servicios.yaml`.
 Desde la 0.7.0 arma el seguimiento de postulaciones (repositorio y router
-`/postulaciones`).
+`/postulaciones`). Desde la 0.8.0 arma los contratos de mantención (repositorio, el mismo
+catálogo del cotizador, router `/contratos` y `/metricas`) y se los inyecta también al
+embudo para que borrar un prospecto borre sus contratos.
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
 """
@@ -29,6 +31,7 @@ from fastapi import FastAPI
 
 from applyops import __version__
 from applyops.adapters.inbound.api import (
+    contratos,
     cotizador,
     embudo,
     ofertas,
@@ -43,6 +46,7 @@ from applyops.adapters.outbound.catalogo_yaml import cargar_catalogo
 from applyops.adapters.outbound.getonboard import FuenteGetOnBoard
 from applyops.adapters.outbound.http_resiliente import ClienteHttpResiliente, crear_cliente
 from applyops.adapters.outbound.perfil_yaml import cargar_perfil
+from applyops.adapters.outbound.repo_contratos_sqlalchemy import RepoContratosSqlAlchemy
 from applyops.adapters.outbound.repo_embudo_sqlalchemy import RepoEmbudoSqlAlchemy
 from applyops.adapters.outbound.repo_postulaciones_sqlalchemy import RepoPostulacionesSqlAlchemy
 from applyops.adapters.outbound.repo_sqlalchemy import RepoOfertasSqlAlchemy
@@ -50,6 +54,7 @@ from applyops.application.consultar import ConsultarOfertas
 from applyops.application.postulaciones import SeguirPostulaciones
 from applyops.application.recolectar import RecolectarOfertas
 from applyops.application.registrar_manual import RegistrarOfertaManual
+from applyops.application.servicios.contratos import GestionarContratos
 from applyops.application.servicios.cotizador import Cotizador
 from applyops.application.servicios.embudo import GestionarEmbudo
 from applyops.infra.db import crear_motor, crear_sesiones
@@ -73,6 +78,8 @@ def construir_contenedor(settings: Settings) -> tuple[Contenedor, Callable[[], N
     sesiones = crear_sesiones(motor)
     repo = RepoOfertasSqlAlchemy(sesiones, reloj=_ahora)
     repo_embudo = RepoEmbudoSqlAlchemy(sesiones)
+    repo_contratos = RepoContratosSqlAlchemy(sesiones)
+    catalogo = cargar_catalogo(settings.catalogo_servicios_path)
     cliente = crear_cliente(settings.http_timeout_segundos)
     fuentes = [
         FuenteGetOnBoard(
@@ -86,13 +93,12 @@ def construir_contenedor(settings: Settings) -> tuple[Contenedor, Callable[[], N
         consultar=ConsultarOfertas(repo),
         registrar=RegistrarOfertaManual(repo, perfil, reloj=_ahora),
         repo=repo,
-        embudo=GestionarEmbudo(repo_embudo, reloj=_ahora),
-        cotizador=Cotizador(
-            cargar_catalogo(settings.catalogo_servicios_path), repo_embudo, reloj=_ahora
-        ),
+        embudo=GestionarEmbudo(repo_embudo, reloj=_ahora, repo_contratos=repo_contratos),
+        cotizador=Cotizador(catalogo, repo_embudo, reloj=_ahora),
         postulaciones=SeguirPostulaciones(
             RepoPostulacionesSqlAlchemy(sesiones), repo, reloj=_ahora
         ),
+        contratos=GestionarContratos(repo_contratos, repo_embudo, catalogo, reloj=_ahora),
     )
 
     def liberar() -> None:
@@ -144,4 +150,5 @@ def crear_app(contenedor: Contenedor | None = None, intervalo_horas: float = 0) 
     app.include_router(embudo.router)
     app.include_router(cotizador.router)
     app.include_router(postulaciones.router)
+    app.include_router(contratos.router)
     return app

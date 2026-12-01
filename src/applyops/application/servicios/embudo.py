@@ -4,18 +4,25 @@ Registra lo que la persona hizo (contactó, tuvo reunión, envió propuesta); no
 contacta a nadie ni envía nada (ADR 0003). El reloj y el generador de ids se
 inyectan para que los tests sean deterministas.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-11-29
+Borrar un prospecto borra también sus contratos de mantención (ADR 0003 y 0005): lo hace
+este caso de uso, con el `RepoContratos` que se le inyecta, y no una clave foránea,
+porque en SQLite las FK vienen apagadas y la supresión debe ser real en cualquier base.
+
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
 """
 
 from __future__ import annotations
 
+import logging
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
 from applyops.domain.servicios.embudo import Canal, Etapa, Oportunidad, Prospecto
-from applyops.domain.servicios.puertos import RepoEmbudo
+from applyops.domain.servicios.puertos import RepoContratos, RepoEmbudo
+
+logger = logging.getLogger(__name__)
 
 LARGO_ID = 16
 
@@ -52,7 +59,10 @@ class GestionarEmbudo:
         repo: RepoEmbudo,
         reloj: Callable[[], datetime],
         generar_id: Callable[[], str] = _id_aleatorio,
+        repo_contratos: RepoContratos | None = None,
     ) -> None:
+        # Opcional y al final para no romper a quien arma el caso de uso sin contratos.
+        self._repo_contratos = repo_contratos
         self._repo = repo
         self._reloj = reloj
         self._generar_id = generar_id
@@ -78,7 +88,18 @@ class GestionarEmbudo:
         return self._repo.listar_prospectos()
 
     def borrar_prospecto(self, id: str) -> None:
-        """Borrado real, con sus oportunidades: permite atender una solicitud de supresión."""
+        """Borrado real, con sus oportunidades y contratos: atiende una solicitud de supresión.
+
+        Los contratos se borran PRIMERO: si algo falla a medias, queda el prospecto (visible y
+        reintentable) y no contratos huérfanos con el nombre de la empresa, invisibles en la UI.
+        """
+        if self._repo_contratos is not None:
+            borrados = self._repo_contratos.borrar_de_prospecto(id)
+            if borrados:
+                logger.info(
+                    "Contratos borrados con el prospecto",
+                    extra={"prospecto_id": id, "contratos": borrados},
+                )
         self._repo.borrar_prospecto(id)
 
     def abrir_oportunidad(

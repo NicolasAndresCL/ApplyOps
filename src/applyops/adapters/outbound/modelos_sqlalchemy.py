@@ -6,19 +6,22 @@ los tests de integración corran igual en SQLite y en PostgreSQL.
 
 Tablas: `ofertas` (búsqueda de empleo), desde la 0.5.0 `prospectos` y
 `oportunidades` (embudo comercial del módulo Servicios) y desde la 0.7.0
-`postulaciones` (seguimiento de las ofertas que se postulan).
+`postulaciones` (seguimiento de las ofertas que se postulan) y desde la 0.8.0
+`contratos` (mantenciones del módulo Servicios, con su historial y horas en JSON).
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
 """
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import (
     JSON,
+    Date,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -132,4 +135,37 @@ class PostulacionFila(Base):
         UniqueConstraint("oferta_clave", name="uq_postulaciones_oferta_clave"),
         Index("ix_postulaciones_estado", "estado"),
         Index("ix_postulaciones_actualizada_en", "actualizada_en"),
+    )
+
+
+class ContratoFila(Base):
+    """Mantención pactada con un cliente. Sin FK: el borrado del prospecto lo hace la app.
+
+    Guarda la FOTO del plan (clave, nombre, precio y horas) y la empresa; `historial` =
+    eventos con fecha efectiva y `horas` = registros de horas, ambos en JSON.
+    """
+
+    __tablename__ = "contratos"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    oportunidad_id: Mapped[str] = mapped_column(String(32))
+    prospecto_id: Mapped[str] = mapped_column(String(32))
+    empresa: Mapped[str] = mapped_column(String(200))
+    plan_clave: Mapped[str] = mapped_column(String(30))
+    plan_nombre: Mapped[str] = mapped_column(String(100))
+    precio_mensual_usd: Mapped[int] = mapped_column(Integer)
+    horas_mes: Mapped[float] = mapped_column(Float)
+    inicio: Mapped[date] = mapped_column(Date)
+    fin: Mapped[date | None] = mapped_column(Date)
+    estado: Mapped[str] = mapped_column(String(20))
+    motivo_termino: Mapped[str | None] = mapped_column(String(500))
+    historial: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    horas: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    creado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    actualizado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        Index("ix_contratos_oportunidad_id", "oportunidad_id"),
+        Index("ix_contratos_prospecto_id", "prospecto_id"),
+        Index("ix_contratos_estado", "estado"),
     )

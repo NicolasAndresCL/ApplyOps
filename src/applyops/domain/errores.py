@@ -6,7 +6,8 @@ cortar según el tipo, sin inspeccionar mensajes.
 
 Desde la 0.5.0 suma los errores del embudo comercial (prospectos, oportunidades
 y transiciones de etapa) desde la 0.6.0 los del cotizador y desde la 0.7.0 los del seguimiento
-de postulaciones (inválida, no encontrada y duplicada).
+de postulaciones (inválida, no encontrada y duplicada) y desde la 0.8.0 los de los
+contratos de mantención (inválido, no encontrado, duplicado y oportunidad no ganada).
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
 """
@@ -145,3 +146,42 @@ class PostulacionDuplicadaError(ApplyOpsError):
     def __init__(self, oferta_clave: str) -> None:
         super().__init__(f"Ya existe una postulación para la oferta {oferta_clave!r}")
         self.oferta_clave = oferta_clave
+
+
+class ContratoInvalidoError(ApplyOpsError):
+    """Un contrato viola una invariante: precio, fechas hacia atrás, motivo o horas inválidos."""
+
+    codigo = "contrato_invalido"
+
+
+class ContratoNoEncontradoError(ApplyOpsError):
+    """No existe un contrato con ese id."""
+
+    codigo = "contrato_no_encontrado"
+
+    def __init__(self, id: str) -> None:
+        super().__init__(f"No existe el contrato {id!r}")
+        self.id = id
+
+
+class ContratoDuplicadoError(ApplyOpsError):
+    """La oportunidad ya tiene un contrato que no está terminado (uno vigente por oportunidad)."""
+
+    codigo = "contrato_duplicado"
+
+    def __init__(self, oportunidad_id: str) -> None:
+        super().__init__(f"La oportunidad {oportunidad_id!r} ya tiene un contrato sin terminar")
+        self.oportunidad_id = oportunidad_id
+
+
+class OportunidadNoGanadaError(ApplyOpsError):
+    """Solo una oportunidad en «ganado» puede abrir un contrato de mantención."""
+
+    codigo = "oportunidad_no_ganada"
+
+    def __init__(self, oportunidad_id: str, etapa: str) -> None:
+        super().__init__(
+            f"La oportunidad {oportunidad_id!r} está en «{etapa}»: solo una «ganado» abre contrato"
+        )
+        self.oportunidad_id = oportunidad_id
+        self.etapa = etapa

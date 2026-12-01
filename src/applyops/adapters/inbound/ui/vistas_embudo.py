@@ -4,7 +4,11 @@ Registran lo que la persona hizo (contactó, tuvo reunión, envió propuesta). N
 botón envía mensajes ni propuestas (ADR 0003): las etapas a las que se puede pasar
 vienen de la API (`siguientes`), la UI no repite las reglas del dominio.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-11-29
+Desde la 0.8.0, el detalle de una oportunidad ganada ofrece «Abrir contrato de mantención»
+(con el plan de su cotización o, si no tiene, el que se elija) o «Ver contrato» si ya
+tiene uno sin terminar; el contrato lo crea la API, la UI solo lo pide.
+
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
 """
 
 from __future__ import annotations
@@ -208,7 +212,7 @@ async def _detalle(
             ui.notify(str(error), type="negative")
             return
         dialogo.close()
-        ui.notify(f"{p['empresa']} y sus oportunidades fueron borrados", type="positive")
+        ui.notify(f"{p['empresa']}, sus oportunidades y contratos fueron borrados", type="positive")
         ui.navigate.to("/embudo")
 
     with ui.card().classes("ao-card w-full q-pa-lg gap-2"):
@@ -256,8 +260,11 @@ async def _detalle(
                 f"{ETAPAS.get(c['hacia'], c['hacia'])}" + (f" · {c['nota']}" if c["nota"] else "")
             ).classes("ao-dim")
 
+    if o["etapa"] == "ganado":
+        await _bloque_contrato(cliente, id, o.get("seleccion"))
+
     with ui.dialog() as dialogo, ui.card().classes("q-pa-lg"):
-        ui.label(f"¿Borrar a {p['empresa']} y todas sus oportunidades?").classes("text-h6")
+        ui.label(f"¿Borrar a {p['empresa']}, sus oportunidades y sus contratos?").classes("text-h6")
         ui.label("Es un borrado real (solicitud de supresión de datos).").classes("ao-dim")
         with ui.row().classes("gap-2"):
             ui.button("Borrar", icon="delete", on_click=borrar).props("color=negative").mark(
@@ -276,3 +283,61 @@ async def _detalle(
         ui.button("Borrar prospecto", icon="delete", on_click=dialogo.open).classes("ao-btn").props(
             "flat"
         ).mark("borrar-prospecto")
+
+
+async def _bloque_contrato(
+    cliente: ClienteApi, oportunidad_id: str, seleccion: dict[str, Any] | None
+) -> None:
+    """Para una oportunidad ganada: enlace al contrato vigente o botón para abrir uno.
+
+    Usa el plan de la cotización; si no tiene, deja elegir uno del catálogo.
+    """
+    try:
+        contratos = await cliente.contratos_de_oportunidad(oportunidad_id)
+        catalogo = await cliente.catalogo()
+    except (ApiRechazoError, ApiNoDisponibleError) as error:
+        with ui.card().classes("ao-card w-full q-pa-lg"):
+            ui.label(f"No se pudo consultar el contrato: {error}").classes("ao-dim")
+        return
+    vigente = next((c for c in contratos if c["estado"] != "terminado"), None)
+    planes = {
+        p["clave"]: f"{p['nombre']} — {texto_monto(p['precio_mensual_usd'])}/mes"
+        for p in catalogo["planes"]
+    }
+    plan_cotizado = (seleccion or {}).get("plan")
+    elegido: dict[str, Any] = {"plan": plan_cotizado or next(iter(planes), None)}
+
+    async def abrir() -> None:
+        try:
+            contrato = await cliente.abrir_contrato(oportunidad_id, plan=elegido["plan"])
+        except ApiRechazoError as error:
+            ui.notify(error.mensaje, type="warning", multi_line=True)
+            return
+        except ApiNoDisponibleError as error:
+            ui.notify(str(error), type="negative")
+            return
+        ui.notify("Contrato de mantención abierto", type="positive")
+        ui.navigate.to(f"/contrato/{contrato['id']}")
+
+    with ui.card().classes("ao-card w-full q-pa-lg gap-2").mark("bloque-contrato"):
+        ui.label("Mantención").classes("ao-titulo text-h6")
+        if vigente is not None:
+            ui.label(
+                f"{vigente['plan_nombre']} · {texto_monto(vigente['precio_mensual_usd'])}/mes"
+            ).classes("ao-dim")
+            ui.button(
+                "Ver contrato",
+                icon="handshake",
+                on_click=lambda: ui.navigate.to(f"/contrato/{vigente['id']}"),
+            ).classes("ao-btn ao-btn-primary").mark("ver-contrato")
+            return
+        if plan_cotizado in planes:
+            ui.label(f"Plan de la cotización: {planes[plan_cotizado]}").classes("ao-dim")
+        else:
+            ui.label("La cotización no tiene plan de mantención: elige uno.").classes("ao-dim")
+            ui.select(planes, label="Plan").bind_value(elegido, "plan").props(
+                "outlined dense"
+            ).style("min-width:260px").mark("plan-contrato")
+        ui.button("Abrir contrato de mantención", icon="handshake", on_click=abrir).classes(
+            "ao-btn ao-btn-primary"
+        ).mark("abrir-contrato")

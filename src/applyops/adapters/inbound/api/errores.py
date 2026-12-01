@@ -7,7 +7,9 @@ sin código HTTP asignado— responde un mensaje genérico y deja el detalle sol
 en el log. Incluye los errores del embudo (404 de prospecto u oportunidad, 409
 de transición de etapa no permitida) y del cotizador (422 clave fuera del
 catálogo, 404 oportunidad sin cotización guardada) y del seguimiento de
-postulaciones (422 inválida, 404 no encontrada, 409 ya se sigue esa oferta).
+postulaciones (422 inválida, 404 no encontrada, 409 ya se sigue esa oferta) y de los
+contratos de mantención (422 inválido, 404 no encontrado, 409 duplicado o sin oportunidad
+ganada).
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
 """
@@ -23,11 +25,15 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from applyops.domain.errores import (
     ApplyOpsError,
+    ContratoDuplicadoError,
+    ContratoInvalidoError,
+    ContratoNoEncontradoError,
     CotizacionInvalidaError,
     CotizacionNoGuardadaError,
     OfertaInvalidaError,
     OfertaNoEncontradaError,
     OportunidadNoEncontradaError,
+    OportunidadNoGanadaError,
     PostulacionDuplicadaError,
     PostulacionInvalidaError,
     PostulacionNoEncontradaError,
@@ -52,6 +58,10 @@ ESTADOS: dict[type[ApplyOpsError], int] = {
     PostulacionInvalidaError: 422,  # p. ej. nota vacía
     PostulacionNoEncontradaError: 404,
     PostulacionDuplicadaError: 409,  # ya se sigue esa oferta
+    ContratoInvalidoError: 422,  # fecha hacia atrás, término sin motivo, horas fuera de rango
+    ContratoNoEncontradoError: 404,
+    ContratoDuplicadoError: 409,  # la oportunidad ya tiene un contrato sin terminar
+    OportunidadNoGanadaError: 409,  # solo una oportunidad ganada abre contrato
 }
 
 

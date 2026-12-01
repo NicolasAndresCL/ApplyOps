@@ -4,7 +4,8 @@ Implementan el contrato del puerto (no mockean la implementación): si un caso
 de uso funciona con estos fakes, funciona con cualquier adaptador que cumpla
 el mismo contrato. Desde la 0.5.0 incluye el repositorio del embudo comercial
 y un generador de ids secuenciales, desde la 0.6.0 el catálogo de ejemplo del cotizador
-y desde la 0.7.0 el repositorio en memoria de las postulaciones.
+desde la 0.7.0 el repositorio en memoria de las postulaciones y desde la 0.8.0 el de los
+contratos de mantención (con el mismo catálogo en el cotizador y en los contratos).
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
 """
@@ -24,9 +25,11 @@ from applyops.application.consultar import ConsultarOfertas
 from applyops.application.postulaciones import SeguirPostulaciones
 from applyops.application.recolectar import RecolectarOfertas
 from applyops.application.registrar_manual import RegistrarOfertaManual
+from applyops.application.servicios.contratos import GestionarContratos
 from applyops.application.servicios.cotizador import Cotizador
 from applyops.application.servicios.embudo import GestionarEmbudo
 from applyops.domain.errores import (
+    ContratoNoEncontradoError,
     FuenteNoDisponibleError,
     OfertaNoEncontradaError,
     OportunidadNoEncontradaError,
@@ -39,6 +42,7 @@ from applyops.domain.perfil import PerfilBusqueda, Skill
 from applyops.domain.postulaciones import EstadoPostulacion, Postulacion
 from applyops.domain.puertos import FiltroOfertas, FuenteOfertas, ResultadoBusqueda
 from applyops.domain.scoring import OfertaPuntuada, Puntaje
+from applyops.domain.servicios.contratos import Contrato, EstadoContrato
 from applyops.domain.servicios.cotizacion import Catalogo
 from applyops.domain.servicios.embudo import Etapa, Oportunidad, Prospecto
 
@@ -114,22 +118,30 @@ def contenedor_de_prueba(
     perfil: PerfilBusqueda | None = None,
     repo_embudo: RepoEmbudoEnMemoria | None = None,
     repo_postulaciones: RepoPostulacionesEnMemoria | None = None,
+    repo_contratos: RepoContratosEnMemoria | None = None,
 ) -> Contenedor:
     """Contenedor completo de la API sobre fakes; el reloj queda fijo en `AHORA`."""
     perfil = perfil or un_perfil()
     embudo = repo_embudo if repo_embudo is not None else RepoEmbudoEnMemoria()
+    contratos = repo_contratos if repo_contratos is not None else RepoContratosEnMemoria()
+    catalogo = un_catalogo()
     return Contenedor(
         recolectar=recolectar or RecolectarOfertas(fuentes, repo, perfil, reloj=lambda: AHORA),
         consultar=ConsultarOfertas(repo),
         registrar=RegistrarOfertaManual(repo, perfil, reloj=lambda: AHORA),
         repo=repo,
-        embudo=GestionarEmbudo(embudo, reloj=lambda: AHORA, generar_id=ids_secuenciales()),
-        cotizador=Cotizador(un_catalogo(), embudo, reloj=lambda: AHORA),
+        embudo=GestionarEmbudo(
+            embudo, reloj=lambda: AHORA, generar_id=ids_secuenciales(), repo_contratos=contratos
+        ),
+        cotizador=Cotizador(catalogo, embudo, reloj=lambda: AHORA),
         postulaciones=SeguirPostulaciones(
             repo_postulaciones if repo_postulaciones is not None else RepoPostulacionesEnMemoria(),
             repo,
             reloj=lambda: AHORA,
             generar_id=ids_secuenciales("po"),
+        ),
+        contratos=GestionarContratos(
+            contratos, embudo, catalogo, reloj=lambda: AHORA, generar_id=ids_secuenciales("ct")
         ),
     )
 
@@ -213,6 +225,36 @@ class RepoPostulacionesEnMemoria:
         if id not in self.filas:
             raise PostulacionNoEncontradaError(id)
         del self.filas[id]
+
+
+class RepoContratosEnMemoria:
+    """Misma semántica que `RepoContratosSqlAlchemy`: upsert por id, borrado por prospecto."""
+
+    def __init__(self) -> None:
+        self.filas: dict[str, Contrato] = {}
+
+    def guardar(self, contrato: Contrato) -> None:
+        self.filas[contrato.id] = contrato
+
+    def obtener(self, id: str) -> Contrato:
+        try:
+            return self.filas[id]
+        except KeyError:
+            raise ContratoNoEncontradoError(id) from None
+
+    def listar(self, estado: EstadoContrato | None = None) -> list[Contrato]:
+        filas = [c for c in self.filas.values() if estado is None or c.estado is estado]
+        return sorted(filas, key=lambda c: (-c.actualizado_en.timestamp(), c.id))
+
+    def de_oportunidad(self, oportunidad_id: str) -> list[Contrato]:
+        filas = [c for c in self.filas.values() if c.oportunidad_id == oportunidad_id]
+        return sorted(filas, key=lambda c: (-c.creado_en.timestamp(), c.id))
+
+    def borrar_de_prospecto(self, prospecto_id: str) -> int:
+        borrar = [k for k, c in self.filas.items() if c.prospecto_id == prospecto_id]
+        for k in borrar:
+            del self.filas[k]
+        return len(borrar)
 
 
 class FuenteFalsa:
