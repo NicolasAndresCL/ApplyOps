@@ -10,8 +10,10 @@ módulo no lee el entorno ni abre conexiones.
 Desde la 0.5.0 arma también el embudo comercial del módulo Servicios
 (repositorio sobre las mismas sesiones y router `/prospectos`, `/oportunidades`)
 y desde la 0.6.0 el cotizador, con el catálogo de `perfil/catalogo_servicios.yaml`.
+Desde la 0.7.0 arma el seguimiento de postulaciones (repositorio y router
+`/postulaciones`).
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-11-29
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
 """
 
 from __future__ import annotations
@@ -26,7 +28,14 @@ from datetime import UTC, datetime
 from fastapi import FastAPI
 
 from applyops import __version__
-from applyops.adapters.inbound.api import cotizador, embudo, ofertas, recolecciones, salud
+from applyops.adapters.inbound.api import (
+    cotizador,
+    embudo,
+    ofertas,
+    postulaciones,
+    recolecciones,
+    salud,
+)
 from applyops.adapters.inbound.api.contenedor import Contenedor
 from applyops.adapters.inbound.api.correlacion import middleware_correlacion
 from applyops.adapters.inbound.api.errores import registrar_manejadores
@@ -35,8 +44,10 @@ from applyops.adapters.outbound.getonboard import FuenteGetOnBoard
 from applyops.adapters.outbound.http_resiliente import ClienteHttpResiliente, crear_cliente
 from applyops.adapters.outbound.perfil_yaml import cargar_perfil
 from applyops.adapters.outbound.repo_embudo_sqlalchemy import RepoEmbudoSqlAlchemy
+from applyops.adapters.outbound.repo_postulaciones_sqlalchemy import RepoPostulacionesSqlAlchemy
 from applyops.adapters.outbound.repo_sqlalchemy import RepoOfertasSqlAlchemy
 from applyops.application.consultar import ConsultarOfertas
+from applyops.application.postulaciones import SeguirPostulaciones
 from applyops.application.recolectar import RecolectarOfertas
 from applyops.application.registrar_manual import RegistrarOfertaManual
 from applyops.application.servicios.cotizador import Cotizador
@@ -78,6 +89,9 @@ def construir_contenedor(settings: Settings) -> tuple[Contenedor, Callable[[], N
         embudo=GestionarEmbudo(repo_embudo, reloj=_ahora),
         cotizador=Cotizador(
             cargar_catalogo(settings.catalogo_servicios_path), repo_embudo, reloj=_ahora
+        ),
+        postulaciones=SeguirPostulaciones(
+            RepoPostulacionesSqlAlchemy(sesiones), repo, reloj=_ahora
         ),
     )
 
@@ -129,4 +143,5 @@ def crear_app(contenedor: Contenedor | None = None, intervalo_horas: float = 0) 
     app.include_router(recolecciones.router)
     app.include_router(embudo.router)
     app.include_router(cotizador.router)
+    app.include_router(postulaciones.router)
     return app

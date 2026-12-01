@@ -6,9 +6,10 @@ acá es un cambio de contrato que se versiona.
 
 Desde la 0.5.0 incluye el contrato del embudo comercial (prospectos y
 oportunidades con sus etapas siguientes e historial) y desde la 0.6.0 el del
-cotizador (catálogo, selección y cotización explicada).
+cotizador (catálogo, selección y cotización explicada) y desde la 0.7.0 el del
+seguimiento de postulaciones (estado, siguientes, seguimiento y resumen semanal).
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-11-29
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
 """
 
 from __future__ import annotations
@@ -19,10 +20,12 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from applyops.application.postulaciones import PostulacionConSeguimiento
 from applyops.application.recolectar import ResumenRecoleccion
 from applyops.application.registrar_manual import DatosOfertaManual
 from applyops.application.servicios.embudo import DatosProspecto, OportunidadConProspecto
 from applyops.domain.oferta import Modalidad, Seniority
+from applyops.domain.postulaciones import EstadoPostulacion, ResumenSemanal
 from applyops.domain.scoring import OfertaPuntuada
 from applyops.domain.servicios.cotizacion import (
     DESCUENTO_MAXIMO_PCT,
@@ -31,6 +34,9 @@ from applyops.domain.servicios.cotizacion import (
     SeleccionCotizacion,
 )
 from applyops.domain.servicios.embudo import ORDEN_ETAPAS, Canal, Etapa, Prospecto
+
+# Orden en que la API lista los estados siguientes: el del enum, de guardada a retirada.
+ORDEN_ESTADOS: tuple[EstadoPostulacion, ...] = tuple(EstadoPostulacion)
 
 
 class OfertaManualEntrada(BaseModel):
@@ -394,6 +400,101 @@ class OportunidadSalida(BaseModel):
             prospecto=ProspectoSalida.desde(x.prospecto),
             seleccion=SeleccionEntrada.desde(o.seleccion) if o.seleccion else None,
         )
+
+
+class PostulacionEntrada(BaseModel):
+    """Empieza a seguir una oferta de la bandeja; nace «guardada»."""
+
+    oferta_clave: str = Field(min_length=1, max_length=300)
+    nota: str = Field(default="", max_length=1_000)
+
+
+class CambioEstadoEntrada(BaseModel):
+    """Paso a otro estado. `motivo` es opcional y solo se guarda al rechazar o retirar."""
+
+    destino: EstadoPostulacion
+    nota: str = Field(default="", max_length=1_000)
+    motivo: str | None = Field(default=None, max_length=500)
+
+
+class NotaEntrada(BaseModel):
+    texto: str = Field(min_length=1, max_length=1_000)
+
+
+class EventoSalida(BaseModel):
+    momento: datetime
+    desde: str
+    hacia: str
+    nota: str
+
+
+class PostulacionSalida(BaseModel):
+    """Postulación con los estados a los que puede pasar (la UI no los deduce) y su seguimiento."""
+
+    id: str
+    oferta_clave: str
+    titulo: str
+    empresa: str
+    url: str
+    estado: str
+    siguientes: list[str]
+    cerrada: bool
+    postulada_en: datetime | None
+    motivo_cierre: str | None
+    creada_en: datetime
+    actualizada_en: datetime
+    proximo_seguimiento: datetime | None
+    toca_seguimiento: bool
+    historial: list[EventoSalida]
+
+    @classmethod
+    def desde(cls, x: PostulacionConSeguimiento) -> PostulacionSalida:
+        p = x.postulacion
+        return cls(
+            id=p.id,
+            oferta_clave=p.oferta_clave,
+            titulo=p.titulo,
+            empresa=p.empresa,
+            url=p.url,
+            estado=p.estado.value,
+            siguientes=[e.value for e in ORDEN_ESTADOS if e in p.siguientes],
+            cerrada=p.cerrada,
+            postulada_en=p.postulada_en,
+            motivo_cierre=p.motivo_cierre,
+            creada_en=p.creada_en,
+            actualizada_en=p.actualizada_en,
+            proximo_seguimiento=x.proximo_seguimiento,
+            toca_seguimiento=x.toca_seguimiento,
+            historial=[
+                EventoSalida(
+                    momento=e.momento, desde=e.desde.value, hacia=e.hacia.value, nota=e.nota
+                )
+                for e in p.historial
+            ],
+        )
+
+
+class ResumenSemanalSalida(BaseModel):
+    """Lo hecho en la semana [inicio, fin) contra la meta; `tasa_respuesta` null = sin datos."""
+
+    inicio: datetime
+    fin: datetime
+    postuladas: int
+    entrevistas: int
+    ofertas: int
+    rechazos: int
+    retiradas: int
+    aceptadas: int
+    meta_min: int
+    meta_max: int
+    en_meta: bool
+    pendientes_seguimiento: int
+    activas: int
+    tasa_respuesta: float | None
+
+    @classmethod
+    def desde(cls, r: ResumenSemanal) -> ResumenSemanalSalida:
+        return cls(**asdict(r))
 
 
 class ErrorSalida(BaseModel):

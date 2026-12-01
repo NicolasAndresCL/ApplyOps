@@ -2,9 +2,10 @@
 
 Los casos de uso dependen de estos `Protocol`, nunca de httpx ni de
 SQLAlchemy. Cada fuente de ofertas y cada base de datos es un adaptador que
-los implementa; en los tests se reemplazan por fakes en memoria.
+los implementa; en los tests se reemplazan por fakes en memoria. Desde la 0.7.0
+incluye `RepoPostulaciones`, la persistencia del seguimiento de postulaciones.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-11-25
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from datetime import datetime
 from typing import Protocol
 
 from applyops.domain.oferta import Oferta
+from applyops.domain.postulaciones import EstadoPostulacion, Postulacion
 from applyops.domain.scoring import OfertaPuntuada
 
 
@@ -113,4 +115,31 @@ class RepoOfertas(Protocol):
 
     def disponible(self) -> bool:
         """¿La base de datos responde? Lo usa `/ready`."""
+        ...
+
+
+class RepoPostulaciones(Protocol):
+    """Postulaciones en seguimiento: una por oferta, con su historial."""
+
+    def guardar(self, postulacion: Postulacion) -> None:
+        """Inserta o reemplaza por `id`.
+
+        Lanza `PostulacionDuplicadaError` si OTRA postulación ya sigue esa oferta.
+        """
+        ...
+
+    def obtener(self, id: str) -> Postulacion:
+        """Lanza `PostulacionNoEncontradaError` si no existe."""
+        ...
+
+    def obtener_por_oferta(self, oferta_clave: str) -> Postulacion | None:
+        """La postulación de esa oferta, o None si no se sigue."""
+        ...
+
+    def listar(self, estado: EstadoPostulacion | None = None) -> list[Postulacion]:
+        """Las de actividad más reciente primero; con `estado`, solo las de ese estado."""
+        ...
+
+    def borrar(self, id: str) -> None:
+        """Borrado real. Lanza `PostulacionNoEncontradaError` si no existe."""
         ...

@@ -6,9 +6,10 @@ por `codigo`, no parseando el mensaje. Todo 500 —un bug, o un error de dominio
 sin código HTTP asignado— responde un mensaje genérico y deja el detalle solo
 en el log. Incluye los errores del embudo (404 de prospecto u oportunidad, 409
 de transición de etapa no permitida) y del cotizador (422 clave fuera del
-catálogo, 404 oportunidad sin cotización guardada).
+catálogo, 404 oportunidad sin cotización guardada) y del seguimiento de
+postulaciones (422 inválida, 404 no encontrada, 409 ya se sigue esa oferta).
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-11-29
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
 """
 
 from __future__ import annotations
@@ -27,6 +28,9 @@ from applyops.domain.errores import (
     OfertaInvalidaError,
     OfertaNoEncontradaError,
     OportunidadNoEncontradaError,
+    PostulacionDuplicadaError,
+    PostulacionInvalidaError,
+    PostulacionNoEncontradaError,
     ProspectoInvalidoError,
     ProspectoNoEncontradoError,
     RecoleccionEnCursoError,
@@ -45,6 +49,9 @@ ESTADOS: dict[type[ApplyOpsError], int] = {
     TransicionInvalidaError: 409,  # el paso choca con la etapa actual
     CotizacionInvalidaError: 422,  # clave que no está en el catálogo
     CotizacionNoGuardadaError: 404,
+    PostulacionInvalidaError: 422,  # p. ej. nota vacía
+    PostulacionNoEncontradaError: 404,
+    PostulacionDuplicadaError: 409,  # ya se sigue esa oferta
 }
 
 

@@ -3,9 +3,10 @@
 Implementan el contrato del puerto (no mockean la implementación): si un caso
 de uso funciona con estos fakes, funciona con cualquier adaptador que cumpla
 el mismo contrato. Desde la 0.5.0 incluye el repositorio del embudo comercial
-y un generador de ids secuenciales, y desde la 0.6.0 el catálogo de ejemplo del cotizador.
+y un generador de ids secuenciales, desde la 0.6.0 el catálogo de ejemplo del cotizador
+y desde la 0.7.0 el repositorio en memoria de las postulaciones.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-11-29
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from typing import Any
 from applyops.adapters.inbound.api.contenedor import Contenedor
 from applyops.adapters.outbound.catalogo_yaml import cargar_catalogo
 from applyops.application.consultar import ConsultarOfertas
+from applyops.application.postulaciones import SeguirPostulaciones
 from applyops.application.recolectar import RecolectarOfertas
 from applyops.application.registrar_manual import RegistrarOfertaManual
 from applyops.application.servicios.cotizador import Cotizador
@@ -28,12 +30,15 @@ from applyops.domain.errores import (
     FuenteNoDisponibleError,
     OfertaNoEncontradaError,
     OportunidadNoEncontradaError,
+    PostulacionDuplicadaError,
+    PostulacionNoEncontradaError,
     ProspectoNoEncontradoError,
 )
 from applyops.domain.oferta import Modalidad, Oferta, Seniority
 from applyops.domain.perfil import PerfilBusqueda, Skill
+from applyops.domain.postulaciones import EstadoPostulacion, Postulacion
 from applyops.domain.puertos import FiltroOfertas, FuenteOfertas, ResultadoBusqueda
-from applyops.domain.scoring import OfertaPuntuada
+from applyops.domain.scoring import OfertaPuntuada, Puntaje
 from applyops.domain.servicios.cotizacion import Catalogo
 from applyops.domain.servicios.embudo import Etapa, Oportunidad, Prospecto
 
@@ -60,6 +65,15 @@ def una_oferta(**cambios: Any) -> Oferta:
         publicada_en=AHORA,
     )
     return replace(base, **cambios)
+
+
+def una_puntuada(**cambios: Any) -> OfertaPuntuada:
+    """Oferta ya puntuada (80 puntos, sin descarte), lista para guardar en el repo en memoria."""
+    return OfertaPuntuada(
+        oferta=una_oferta(**cambios),
+        puntaje=Puntaje(total=80, componentes=()),
+        vista_en=AHORA,
+    )
 
 
 def un_perfil(**cambios: Any) -> PerfilBusqueda:
@@ -99,6 +113,7 @@ def contenedor_de_prueba(
     recolectar: RecolectarOfertas | None = None,
     perfil: PerfilBusqueda | None = None,
     repo_embudo: RepoEmbudoEnMemoria | None = None,
+    repo_postulaciones: RepoPostulacionesEnMemoria | None = None,
 ) -> Contenedor:
     """Contenedor completo de la API sobre fakes; el reloj queda fijo en `AHORA`."""
     perfil = perfil or un_perfil()
@@ -110,6 +125,12 @@ def contenedor_de_prueba(
         repo=repo,
         embudo=GestionarEmbudo(embudo, reloj=lambda: AHORA, generar_id=ids_secuenciales()),
         cotizador=Cotizador(un_catalogo(), embudo, reloj=lambda: AHORA),
+        postulaciones=SeguirPostulaciones(
+            repo_postulaciones if repo_postulaciones is not None else RepoPostulacionesEnMemoria(),
+            repo,
+            reloj=lambda: AHORA,
+            generar_id=ids_secuenciales("po"),
+        ),
     )
 
 
@@ -161,6 +182,37 @@ class RepoEmbudoEnMemoria:
     def listar_oportunidades(self, etapa: Etapa | None = None) -> list[Oportunidad]:
         filas = [o for o in self.oportunidades.values() if etapa is None or o.etapa is etapa]
         return sorted(filas, key=lambda o: (-o.actualizada_en.timestamp(), o.id))
+
+
+class RepoPostulacionesEnMemoria:
+    """Misma semántica que `RepoPostulacionesSqlAlchemy`: upsert por id, una por oferta."""
+
+    def __init__(self) -> None:
+        self.filas: dict[str, Postulacion] = {}
+
+    def guardar(self, postulacion: Postulacion) -> None:
+        for otra in self.filas.values():
+            if otra.oferta_clave == postulacion.oferta_clave and otra.id != postulacion.id:
+                raise PostulacionDuplicadaError(postulacion.oferta_clave)
+        self.filas[postulacion.id] = postulacion
+
+    def obtener(self, id: str) -> Postulacion:
+        try:
+            return self.filas[id]
+        except KeyError:
+            raise PostulacionNoEncontradaError(id) from None
+
+    def obtener_por_oferta(self, oferta_clave: str) -> Postulacion | None:
+        return next((p for p in self.filas.values() if p.oferta_clave == oferta_clave), None)
+
+    def listar(self, estado: EstadoPostulacion | None = None) -> list[Postulacion]:
+        filas = [p for p in self.filas.values() if estado is None or p.estado is estado]
+        return sorted(filas, key=lambda p: (-p.actualizada_en.timestamp(), p.id))
+
+    def borrar(self, id: str) -> None:
+        if id not in self.filas:
+            raise PostulacionNoEncontradaError(id)
+        del self.filas[id]
 
 
 class FuenteFalsa:
