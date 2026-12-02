@@ -45,6 +45,12 @@ services:
       HTTP_REINTENTOS: ${HTTP_REINTENTOS:-3}
       GETONBOARD_URL_BASE: ${GETONBOARD_URL_BASE:-https://www.getonbrd.com/api/v0}
       GETONBOARD_MAX_PAGINAS: ${GETONBOARD_MAX_PAGINAS:-4}
+      # Más fuentes de ofertas (0.11.0). Remotive: mínimo 6 h entre descargas (límite de 4 al día).
+      REMOTIVE_HABILITADA: ${REMOTIVE_HABILITADA:-true}
+      REMOTIVE_INTERVALO_HORAS: ${REMOTIVE_INTERVALO_HORAS:-6}
+      HIMALAYAS_HABILITADA: ${HIMALAYAS_HABILITADA:-true}
+      HIMALAYAS_MAX_PAGINAS: ${HIMALAYAS_MAX_PAGINAS:-2}
+      EMPRESAS_OBJETIVO_PATH: ${EMPRESAS_OBJETIVO_PATH:-perfil/empresas_objetivo.yaml}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
     volumes:
       # El perfil real no entra en la imagen: se monta de solo lectura.

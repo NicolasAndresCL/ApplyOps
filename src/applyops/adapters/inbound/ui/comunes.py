@@ -6,7 +6,10 @@ importarse entre sí. `fecha_local` pasa un instante ISO de la API (UTC) a la fe
 `AAAA-MM-DD` de la zona de la persona y `fecha_hora_local` le suma la hora (`HH:MM`), para
 distinguir las versiones de un mismo día del CV y la carta. Desde la 0.10.0 incluye `tramo()` (el
 color del puntaje) y `tarjeta_desglose()` (las barras de «Por qué este puntaje»), que comparten el
-detalle de una oferta y el de una licitación.
+detalle de una oferta y el de una licitación. Desde la 0.11.0 trae los nombres legibles de las
+fuentes de ofertas (`nombre_fuente`, en UN solo lugar), cuáles exigen atribución visible
+(`FUENTES_CON_ATRIBUCION`: Remotive y Himalayas, por las condiciones de sus APIs) y el texto de la
+pastilla «También en» (`texto_tambien_en`).
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
 """
@@ -26,8 +29,33 @@ ZONA_UI = ZoneInfo("America/Santiago")
 UMBRAL_ALTO = 75
 UMBRAL_MEDIO = 50
 
+# Nombre legible de cada fuente de ofertas; una fuente que no esté acá se muestra con su clave.
+NOMBRES_FUENTE = {
+    "getonboard": "Get on Board",
+    "remotive": "Remotive",
+    "himalayas": "Himalayas",
+    "greenhouse": "Greenhouse",
+    "lever": "Lever",
+    "ashby": "Ashby",
+    "manual": "Carga manual",
+}
+# Fuentes cuyas condiciones de uso exigen enlazar a su página y nombrarlas como fuente: en el
+# detalle se muestra «Vía <fuente>» con el enlace (la `url` de esas ofertas ya es la de la fuente).
+FUENTES_CON_ATRIBUCION = frozenset({"remotive", "himalayas"})
+
 # Resalta el ítem del menú (o ninguno con None) y fija el título del header.
 Marcar = Callable[[str | None, str], None]
+
+
+def nombre_fuente(clave: str) -> str:
+    """Nombre legible de una fuente de ofertas (`remotive` → «Remotive»)."""
+    return NOMBRES_FUENTE.get(clave, clave)
+
+
+def texto_tambien_en(publicaciones: list[dict[str, Any]]) -> str:
+    """«También en: Remotive, Himalayas» (sin repetir fuentes), o vacío si no hay otras."""
+    nombres = list(dict.fromkeys(nombre_fuente(p["fuente"]) for p in publicaciones))
+    return f"También en: {', '.join(nombres)}" if nombres else ""
 
 
 def tramo(puntaje: int) -> str:

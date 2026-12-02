@@ -9,7 +9,9 @@ Tablas: `ofertas` (búsqueda de empleo), desde la 0.5.0 `prospectos` y
 `postulaciones` (seguimiento de las ofertas que se postulan) y desde la 0.8.0
 `contratos` (mantenciones del módulo Servicios, con su historial y horas en JSON) y desde
 la 0.9.0 `documentos_postulacion` (CV y cartas generados, con los bytes de sus PDF) y desde la
-0.10.0 `oportunidades_externas` (licitaciones y encargos freelance con su puntaje).
+0.10.0 `oportunidades_externas` (licitaciones y encargos freelance con su puntaje). Desde la
+0.11.0 `ofertas.grupo` (empresa y título normalizados, indexado) para agrupar la misma vacante
+publicada en varias fuentes.
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
 """
@@ -33,6 +35,8 @@ from sqlalchemy import (
     UniqueConstraint,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+from applyops.domain.dedupe import LARGO_MAXIMO_GRUPO
 
 
 class Base(DeclarativeBase):
@@ -58,6 +62,8 @@ class OfertaFila(Base):
     seniority: Mapped[str | None] = mapped_column(String(20))
     idioma: Mapped[str | None] = mapped_column(String(5))
     publicada_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Expiración que declara la fuente (None = no la informa): pasada, la oferta no se muestra.
+    vence_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     puntaje: Mapped[int] = mapped_column(Integer)
     descarte: Mapped[str | None] = mapped_column(String(300))
     componentes: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
@@ -65,10 +71,13 @@ class OfertaFila(Base):
     actualizada_en: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     # Cuándo una recolección completa de su fuente dejó de traerla (cerrada). None = vigente.
     vencida_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # `domain.dedupe.grupo_de(empresa, titulo)`: la misma vacante en varias fuentes comparte grupo.
+    grupo: Mapped[str] = mapped_column(String(LARGO_MAXIMO_GRUPO), server_default="")
 
     __table_args__ = (
         Index("ix_ofertas_puntaje", "puntaje"),
         Index("ix_ofertas_fuente", "fuente"),
+        Index("ix_ofertas_grupo", "grupo"),
     )
 
 

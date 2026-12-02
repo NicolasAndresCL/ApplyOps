@@ -11,7 +11,8 @@ contratos de mantención (inválido, no encontrado, duplicado y oportunidad no g
 0.9.0 los del CV y la carta adaptados (perfil sin configurar o inválido, documento no
 encontrado y el interno de redacción no disponible, que dispara el respaldo a plantilla) y desde
 la 0.10.0 los de las oportunidades externas (licitaciones y freelance: no encontrada, ya llevada
-al embudo, recolección en curso y criterios inválidos).
+al embudo, recolección en curso y criterios inválidos) y desde la 0.11.0 el de las empresas objetivo
+inválidas (`perfil/empresas_objetivo.yaml` mal escrito).
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
 """
@@ -35,6 +36,12 @@ class PerfilInvalidoError(ApplyOpsError):
     """El archivo de criterios de búsqueda no existe o no cumple el esquema."""
 
     codigo = "perfil_invalido"
+
+
+class EmpresasObjetivoInvalidasError(ApplyOpsError):
+    """`perfil/empresas_objetivo.yaml` no existe (ni su ejemplo) o no cumple el esquema."""
+
+    codigo = "empresas_objetivo_invalidas"
 
 
 class FuenteNoDisponibleError(ApplyOpsError):

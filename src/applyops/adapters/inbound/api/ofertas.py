@@ -2,9 +2,11 @@
 
 Valida la entrada, llama al caso de uso y traduce a esquemas de salida. Cero
 lógica de negocio: el orden y los filtros los resuelve el repositorio, el
-puntaje viene calculado del scoring.
+puntaje viene calculado del scoring. Desde la 0.11.0 la bandeja muestra una sola vez la misma
+vacante publicada en varias fuentes (`tambien_en` dice dónde más está) y el límite cuenta vacantes,
+no publicaciones.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-11-25
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
 """
 
 from __future__ import annotations
@@ -41,6 +43,8 @@ def listar_ofertas(
 ) -> list[OfertaResumenSalida]:
     """Bandeja priorizada: mayor puntaje primero; a igual puntaje, la más reciente.
 
+    La misma vacante en varias fuentes sale una vez; `tambien_en` lista las otras publicaciones.
+
     Las vencidas (su fuente ya no las publica) no salen salvo `incluir_vencidas=true`.
     `idioma` deja solo las que piden ese idioma (o, con `no_indica`, las que no lo dicen).
     """
@@ -51,7 +55,7 @@ def listar_ofertas(
         idioma=idioma,
         limite=limite,
     )
-    return [OfertaResumenSalida.desde(p) for p in contenedor.consultar.listar(filtro)]
+    return [OfertaResumenSalida.desde_agrupada(a) for a in contenedor.consultar.listar(filtro)]
 
 
 @router.post("", status_code=201, responses={422: {"model": RespuestaError}})
@@ -62,10 +66,11 @@ def registrar_oferta(
 
     La misma URL (sin parámetros de rastreo) actualiza la oferta en vez de duplicarla.
     """
-    return OfertaDetalleSalida.desde(contenedor.registrar.ejecutar(entrada.a_datos()))
+    guardada = contenedor.registrar.ejecutar(entrada.a_datos())
+    return OfertaDetalleSalida.desde_agrupada(contenedor.consultar.obtener(guardada.oferta.clave))
 
 
 @router.get("/{clave}", responses={404: {"model": RespuestaError}})
 def obtener_oferta(clave: str, contenedor: ContenedorDep) -> OfertaDetalleSalida:
-    """Detalle con descripción y desglose del puntaje (qué sumó y qué no)."""
-    return OfertaDetalleSalida.desde(contenedor.consultar.obtener(clave))
+    """Detalle con descripción, desglose del puntaje (qué sumó y qué no) y `tambien_en`."""
+    return OfertaDetalleSalida.desde_agrupada(contenedor.consultar.obtener(clave))

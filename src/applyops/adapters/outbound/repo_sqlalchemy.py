@@ -8,6 +8,10 @@ cuándo apareció por primera vez. Guardar una oferta la marca vigente otra vez.
 `marcar_vencidas` cierra el ciclo: tras una recolección completa de una fuente,
 lo que ya no vino se marca vencido en un solo UPDATE y deja de listarse.
 
+Desde la 0.11.0 `guardar` calcula la columna `grupo` (`domain.dedupe.grupo_de`) en cada guardado,
+así un título corregido por la fuente cambia de grupo, y `otras_del_grupo` lista las hermanas
+vigentes de una oferta por esa columna indexada.
+
 Refactor: Nicolás Cano Leal / Fecha: 2026-11-25
 """
 
@@ -22,6 +26,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from applyops.adapters.outbound.modelos_sqlalchemy import OfertaFila
+from applyops.domain.dedupe import grupo_de, grupo_de_oferta
 from applyops.domain.errores import OfertaNoEncontradaError
 from applyops.domain.oferta import Modalidad, Oferta, Seniority
 from applyops.domain.puertos import IDIOMA_NO_INDICA, FiltroOfertas
@@ -96,6 +101,19 @@ class RepoOfertasSqlAlchemy:
                 raise OfertaNoEncontradaError(clave)
             return _a_dominio(fila)
 
+    def otras_del_grupo(self, oferta: OfertaPuntuada) -> list[OfertaPuntuada]:
+        consulta = (
+            select(OfertaFila)
+            .where(
+                OfertaFila.grupo == grupo_de_oferta(oferta),
+                OfertaFila.clave != oferta.oferta.clave,
+                OfertaFila.vencida_en.is_(None),
+            )
+            .order_by(OfertaFila.fuente, OfertaFila.clave)
+        )
+        with self._sesiones() as sesion:
+            return [_a_dominio(f) for f in sesion.scalars(consulta)]
+
     def disponible(self) -> bool:
         try:
             with self._sesiones() as sesion:
@@ -111,6 +129,7 @@ def _copiar(puntuada: OfertaPuntuada, fila: OfertaFila, ahora: datetime) -> None
     fila.id_externo = o.id_externo
     fila.titulo = o.titulo
     fila.empresa = o.empresa
+    fila.grupo = grupo_de(o.empresa, o.titulo)
     fila.url = o.url
     fila.descripcion = o.descripcion
     fila.modalidad = o.modalidad.value
@@ -120,6 +139,7 @@ def _copiar(puntuada: OfertaPuntuada, fila: OfertaFila, ahora: datetime) -> None
     fila.seniority = o.seniority.value if o.seniority else None
     fila.idioma = o.idioma
     fila.publicada_en = o.publicada_en
+    fila.vence_en = o.vence_en
     fila.puntaje = p.total
     fila.descarte = p.descarte
     fila.componentes = [_componente_a_json(c) for c in p.componentes]
@@ -153,6 +173,7 @@ def _a_dominio(fila: OfertaFila) -> OfertaPuntuada:
         seniority=Seniority(fila.seniority) if fila.seniority else None,
         idioma=fila.idioma,
         publicada_en=_con_zona(fila.publicada_en),
+        vence_en=_con_zona(fila.vence_en),
     )
     puntaje = Puntaje(
         total=fila.puntaje,

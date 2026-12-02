@@ -8,7 +8,10 @@ reintentos): sin `ANTHROPIC_API_KEY` el CV y la carta se redactan con plantilla.
 `SecretStr`: no sale en `repr()` ni en logs. Desde la 0.10.0, los criterios de oportunidades, el
 ticket de Mercado Público (`MERCADOPUBLICO_TICKET`, también `SecretStr`; vacío = fuente no
 configurada), su tope de detalles y pausa, y el intervalo de la recolección programada de
-oportunidades (0 = solo manual).
+oportunidades (0 = solo manual). Desde la 0.11.0, las fuentes nuevas de ofertas: Remotive
+(habilitada, intervalo entre descargas con mínimo de 6 h por su límite de 4 consultas al día),
+Himalayas (habilitada, máximo de páginas por consulta) y la ruta de las empresas objetivo cuyos
+tableros de Greenhouse, Lever y Ashby se siguen directo.
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
 """
@@ -54,6 +57,16 @@ class Settings(BaseSettings):
     # Pausa entre detalles: las peticiones van de a una y el servidor castiga las simultáneas.
     mercadopublico_pausa_ms: int = Field(default=300, ge=0, le=5000)
     recoleccion_oportunidades_intervalo_horas: float = Field(default=0, ge=0)
+    # Más fuentes de ofertas (0.11.0). Remotive pide máx. 4 consultas al día: de ahí el mínimo
+    # de 6 h entre descargas.
+    remotive_habilitada: bool = True
+    remotive_intervalo_horas: float = Field(default=6, ge=6)
+    himalayas_habilitada: bool = True
+    # Sin API key los límites de Himalayas son bajos: 2 páginas (40 ofertas) por consulta.
+    himalayas_max_paginas: int = Field(default=2, ge=1, le=10)
+    # Tableros de empleo de las empresas objetivo (Greenhouse, Lever, Ashby). Sin el archivo real
+    # se usa el ejemplo versionado.
+    empresas_objetivo_path: Path = Path("perfil/empresas_objetivo.yaml")
 
     @property
     def hay_ticket_mercadopublico(self) -> bool:

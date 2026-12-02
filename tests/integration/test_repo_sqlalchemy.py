@@ -13,18 +13,20 @@ from datetime import timedelta
 import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, inspect, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from applyops.adapters.outbound.modelos_sqlalchemy import Base
 from applyops.adapters.outbound.repo_sqlalchemy import RepoOfertasSqlAlchemy
+from applyops.domain.dedupe import grupo_de
 from applyops.domain.errores import OfertaNoEncontradaError
 from applyops.domain.oferta import Modalidad, Seniority
 from applyops.domain.puertos import IDIOMA_NO_INDICA, FiltroOfertas
 from applyops.domain.scoring import OfertaPuntuada, puntuar
 from applyops.infra.db import crear_motor
 from tests.fakes import AHORA, un_perfil, una_oferta
+from tests.integration.conftest import _migrar
 
 pytestmark = pytest.mark.integracion
 
@@ -188,3 +190,100 @@ def test_marcar_vencidas_sin_vigentes_vence_toda_la_fuente(repo: RepoOfertasSqlA
     repo.guardar([_puntuada(id_externo="a"), _puntuada(fuente="otra", id_externo="c")])
     assert repo.marcar_vencidas("falsa", [], AHORA) == 1
     assert repo.obtener("otra:c").vencida_en is None
+
+
+# ---------------------------------------------------------------------------------------------
+# 0.11.0: grupo (dedupe entre fuentes) y migración 0009
+# ---------------------------------------------------------------------------------------------
+
+
+def test_guardar_calcula_el_grupo_y_lo_recalcula_si_cambia_el_titulo(
+    repo: RepoOfertasSqlAlchemy, motor: Engine
+) -> None:
+    repo.guardar([_puntuada(empresa="ACME S.A.", titulo="Backend Developer")])
+
+    def grupo() -> str:
+        with motor.connect() as c:
+            return str(c.execute(text("SELECT grupo FROM ofertas")).scalar_one())
+
+    assert grupo() == grupo_de("ACME", "Backend Developer")
+    repo.guardar([_puntuada(empresa="ACME S.A.", titulo="Backend Developer Sr")])
+    assert grupo() == grupo_de("ACME", "Backend Developer Sr")
+
+
+def test_otras_del_grupo_trae_las_hermanas_vigentes_de_otras_fuentes(
+    repo: RepoOfertasSqlAlchemy,
+) -> None:
+    propia = _puntuada(fuente="getonboard", id_externo="1")
+    repo.guardar(
+        [
+            propia,
+            _puntuada(fuente="remotive", id_externo="2", empresa="Acme, Inc."),
+            _puntuada(fuente="lever", id_externo="3", empresa="acme"),
+            _puntuada(fuente="ashby", id_externo="4", titulo="Otro cargo"),
+            _puntuada(fuente="himalayas", id_externo="5"),
+        ]
+    )
+    repo.marcar_vencidas("himalayas", [], AHORA)
+
+    hermanas = repo.otras_del_grupo(propia)
+    assert [h.oferta.clave for h in hermanas] == ["lever:3", "remotive:2"]
+
+
+def test_la_migracion_0009_rellena_el_grupo_de_lo_ya_recolectado(
+    repo: RepoOfertasSqlAlchemy, motor: Engine
+) -> None:
+    repo.guardar(
+        [
+            _puntuada(fuente="getonboard", id_externo="1", empresa="ACME S.A."),
+            _puntuada(fuente="remotive", id_externo="2", empresa="Acme"),
+            _puntuada(fuente="lever", id_externo="3", titulo="Otro cargo"),
+        ]
+    )
+    _migrar(motor, "0008", subir=False)
+    with motor.connect() as c:
+        assert "grupo" not in {f["name"] for f in inspect(c).get_columns("ofertas")}
+
+    _migrar(motor, "0009", subir=True)
+    with motor.connect() as c:
+        grupos = {f.clave: f.grupo for f in c.execute(text("SELECT clave, grupo FROM ofertas"))}
+        indices = {i["name"] for i in inspect(c).get_indexes("ofertas")}
+    assert (
+        grupos["getonboard:1"]
+        == grupos["remotive:2"]
+        == grupo_de("ACME", "Backend Developer Python")
+    )
+    assert grupos["lever:3"] == grupo_de("ACME", "Otro cargo")
+    assert "ix_ofertas_grupo" in indices
+
+
+def test_la_migracion_0009_es_reversible_y_tolera_filas_con_texto_raro(
+    repo: RepoOfertasSqlAlchemy, motor: Engine
+) -> None:
+    repo.guardar([_puntuada(empresa="Ñandú & Hijos", titulo="Ingeniería — 日本語")])
+    _migrar(motor, "0008", subir=False)
+    _migrar(motor, "0009", subir=True)
+    with motor.connect() as c:
+        assert c.execute(text("SELECT grupo FROM ofertas")).scalar_one() != ""
+
+
+def test_vence_en_hace_ida_y_vuelta_con_zona_y_es_opcional(repo: RepoOfertasSqlAlchemy) -> None:
+    vence = AHORA + timedelta(days=30)
+    repo.guardar([_puntuada(id_externo="con", vence_en=vence), _puntuada(id_externo="sin")])
+    con = repo.obtener("falsa:con").oferta.vence_en
+    assert con == vence and con is not None and con.tzinfo is not None
+    assert repo.obtener("falsa:sin").oferta.vence_en is None
+
+
+def test_la_migracion_0009_agrega_y_quita_vence_en(
+    repo: RepoOfertasSqlAlchemy, motor: Engine
+) -> None:
+    repo.guardar([_puntuada(id_externo="x", vence_en=AHORA)])
+    _migrar(motor, "0008", subir=False)
+    with motor.connect() as c:
+        assert "vence_en" not in {f["name"] for f in inspect(c).get_columns("ofertas")}
+    _migrar(motor, "0009", subir=True)
+    with motor.connect() as c:
+        columnas = {f["name"]: f for f in inspect(c).get_columns("ofertas")}
+        assert columnas["vence_en"]["nullable"] is True
+        assert c.execute(text("SELECT vence_en FROM ofertas")).scalar_one_or_none() is None

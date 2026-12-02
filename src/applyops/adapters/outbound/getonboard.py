@@ -14,21 +14,21 @@ Contrato verificado contra respuestas reales el 2026-11-25 (fixtures en
 - `published_at`: epoch en segundos.
 
 Una oferta con forma inesperada se salta con un warning en vez de tumbar toda
-la página: una oferta rara no debe dejar sin datos al resto.
+la página: una oferta rara no debe dejar sin datos al resto. Desde la 0.11.0 `texto_plano` vive en
+`texto.py`, porque la comparten todas las fuentes.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-11-25
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
 """
 
 from __future__ import annotations
 
-import html
 import json
 import logging
-import re
 from datetime import UTC, datetime
 from typing import Any
 
 from applyops.adapters.outbound.http_resiliente import ClienteHttpResiliente
+from applyops.adapters.outbound.texto import texto_plano
 from applyops.domain.errores import FuenteNoDisponibleError, OfertaInvalidaError
 from applyops.domain.oferta import Modalidad, Oferta, Seniority
 from applyops.domain.puertos import ResultadoBusqueda
@@ -151,12 +151,6 @@ def mapear_oferta(item: dict[str, Any]) -> Oferta:
         idioma=_idioma(atributos.get("lang")),
         publicada_en=_fecha(atributos.get("published_at")),
     )
-
-
-def texto_plano(contenido_html: str) -> str:
-    """Quita etiquetas y entidades HTML y colapsa espacios."""
-    sin_etiquetas = re.sub(r"<[^>]+>", " ", contenido_html)
-    return re.sub(r"\s+", " ", html.unescape(sin_etiquetas)).strip()
 
 
 def _empresa(atributos: dict[str, Any]) -> str:

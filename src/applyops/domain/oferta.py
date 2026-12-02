@@ -59,6 +59,8 @@ class Oferta:
     seniority: Seniority | None = None
     idioma: str | None = None
     publicada_en: datetime | None = None
+    # Cuándo la fuente dice que la oferta expira (Himalayas: `expiryDate`). None = no lo informa.
+    vence_en: datetime | None = None
 
     def __post_init__(self) -> None:
         for campo in ("fuente", "id_externo", "titulo", "url"):

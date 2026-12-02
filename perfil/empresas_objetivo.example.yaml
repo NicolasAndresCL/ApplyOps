@@ -1,0 +1,20 @@
+# Empresas cuyo tablero de empleo se sigue directo, sin pasar por un portal (hito 5, 0.11.0).
+#
+# Copia este archivo a `empresas_objetivo.yaml` (no se versiona) y deja las que te interesan.
+# Si no existe `empresas_objetivo.yaml`, la app usa este ejemplo y lo avisa en el log.
+#
+# Cada empresa tiene:
+#   nombre  Cómo quieres verla en la bandeja (columna «Empresa»).
+#   ats     El proveedor de su tablero: greenhouse | lever | ashby.
+#   slug    El identificador en la URL de su tablero:
+#             greenhouse  boards.greenhouse.io/<slug>   o   job-boards.greenhouse.io/<slug>
+#             lever       jobs.lever.co/<slug>
+#             ashby       jobs.ashbyhq.com/<slug>
+#           Solo letras, dígitos, punto, guion y guion bajo.
+#
+# Son APIs públicas de lectura, sin credenciales: ApplyOps no inicia sesión ni postula (ADR 0001).
+# Los tableros se descargan una vez por ciclo y se filtran por tus consultas de busqueda.yaml.
+empresas:
+  - { nombre: GitLab, ats: greenhouse, slug: gitlab }
+  - { nombre: Spotify, ats: lever, slug: spotify }
+  - { nombre: Ramp, ats: ashby, slug: ramp }
