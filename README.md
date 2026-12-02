@@ -1,13 +1,13 @@
 # ApplyOps — búsqueda de trabajo continua, dirigida y con el clic final humano
 
 [![CI](https://github.com/NicolasAndresCL/ApplyOps/actions/workflows/ci.yml/badge.svg)](https://github.com/NicolasAndresCL/ApplyOps/actions/workflows/ci.yml)
-![Versión](https://img.shields.io/badge/versi%C3%B3n-0.9.0-blue)
+![Versión](https://img.shields.io/badge/versi%C3%B3n-0.10.0-blue)
 ![Python](https://img.shields.io/badge/python-3.14-3776AB)
 
 | | |
 |---|---|
-| **Versión** | 0.9.0 |
-| **Fecha** | 1 de diciembre de 2026 |
+| **Versión** | 0.10.0 |
+| **Fecha** | 2 de diciembre de 2026 |
 | **Autor** | [Nicolás Andrés Cano Leal](#autor) |
 
 ApplyOps automatiza **lo que conviene automatizar** de una búsqueda de trabajo: **recolectar ofertas**
@@ -46,7 +46,7 @@ anota lo que hiciste y la propuesta la envías tú
 | 4 | Seguimiento: estados, historial, recordatorios, resumen semanal | ✅ 0.7.0 |
 | 5 | Más fuentes y ATS de empresas objetivo, circuit breaker, métricas | ⏳ |
 | 6 | Despliegue en el VPS (Traefik, backups, aviso diario por Telegram vía n8n) | ⏳ |
-| S | Servicios: embudo de prospectos (✅ 0.5.0), cotizador (✅ 0.6.0), contratos, MRR y panel (✅ 0.8.0), fuentes de oportunidades (0.10.0), sin contacto automatizado ([ADR 0003](docs/adr/0003-embudo-comercial-sin-contacto-automatizado.md)) | ⏳ |
+| S | Servicios: embudo de prospectos (✅ 0.5.0), cotizador (✅ 0.6.0), contratos, MRR y panel (✅ 0.8.0), fuentes de oportunidades con puntaje (✅ 0.10.0), sin contacto automatizado ([ADR 0003](docs/adr/0003-embudo-comercial-sin-contacto-automatizado.md)) | ⏳ |
 
 ## Arquitectura
 
@@ -63,14 +63,14 @@ ApplyOps/
 │   │   ├── puertos.py           # Protocol: FuenteOfertas, RepoOfertas, RepoPostulaciones, RedactorCv…
 │   │   ├── errores.py           # errores tipados; cada uno con su `codigo`
 │   │   ├── semanas.py           # semana_que_contiene(): lunes a lunes en hora de Chile
-│   │   └── servicios/           # embudo.py · cotizacion.py (cotizar()) · contratos.py (mrr_en(), horas) · metricas.py · puertos.py
+│   │   └── servicios/           # embudo.py · cotizacion.py (cotizar()) · contratos.py (mrr_en(), horas) · metricas.py · oportunidades_externas.py (puntuar_oportunidad()) · puertos.py
 │   ├── application/
 │   │   ├── recolectar.py        # recorre fuentes, deduplica, puntúa y guarda; degrada por fuente
 │   │   ├── registrar_manual.py  # oferta copiada a mano; clave = hash de la URL sin rastreo
 │   │   ├── consultar.py         # bandeja priorizada y detalle
 │   │   ├── postulaciones.py     # SeguirPostulaciones: foto de la oferta, estados, semana en hora de Chile
 │   │   ├── documentos.py        # GenerarDocumentos: selecciona, redacta (Claude o plantilla), valida, PDF
-│   │   └── servicios/           # embudo.py (GestionarEmbudo) · cotizador.py · contratos.py (GestionarContratos, métricas)
+│   │   └── servicios/           # embudo.py (GestionarEmbudo) · cotizador.py · contratos.py (GestionarContratos, métricas) · oportunidades_externas.py (recolectar, consultar, llevar al embudo)
 │   ├── adapters/
 │   │   ├── inbound/api/         # routers FastAPI, esquemas (contrato), errores, correlation id
 │   │   ├── inbound/ui/          # NiceGUI: otro proceso, habla con la API por HTTP
@@ -80,6 +80,7 @@ ApplyOps/
 │   │   │   ├── vista_cotizador.py # cotización en vivo, guardado y propuesta copiable
 │   │   │   ├── vistas_postulaciones.py # resumen semanal, «toca seguimiento», estados e historial
 │   │   │   ├── vistas_documentos.py # tarjeta «CV y carta»: generar, versiones y descarga de los PDF
+│   │   │   ├── vistas_licitaciones.py # licitaciones y encargos freelance con desglose y «Llevar al embudo»
 │   │   │   ├── vistas_contratos.py # MRR contra la meta, estados, cambio de plan, horas e historial
 │   │   │   ├── vista_panel.py   # métricas de la semana, MRR y gráfico SVG de 12 meses, avisos
 │   │   │   ├── comunes.py       # piezas compartidas: pildora, tarjeta_error, Marcar
@@ -87,6 +88,10 @@ ApplyOps/
 │   │   │   └── main.py          # composition root de la UI
 │   │   └── outbound/
 │   │       ├── getonboard.py        # adaptador Get on Board (contrato verificado con fixtures reales)
+│   │       ├── getonboard_freelance.py # encargos freelance de Get on Board (modalidad 3)
+│   │       ├── mercadopublico.py    # licitaciones con ticket (SecretStr, redactado); detalle por código de a uno
+│   │       ├── criterios_oportunidades_yaml.py # carga y valida perfil/oportunidades.yaml
+│   │       ├── repo_oportunidades_externas_sqlalchemy.py # oportunidades puntuadas; vencen si la fuente respondió completa
 │   │       ├── http_resiliente.py   # timeout, reintento con backoff + jitter, errores tipados
 │   │       ├── repo_sqlalchemy.py   # repositorio idempotente
 │   │       ├── repo_embudo_sqlalchemy.py # prospectos y oportunidades; borrado real en cascada
@@ -101,11 +106,11 @@ ApplyOps/
 │   ├── infra/                   # settings, logs JSON, motor de BD, recolección programada
 │   └── main.py                  # composition root: único lugar que conoce las clases concretas
 ├── migrations/                  # Alembic; la URL sale de DATABASE_URL, nunca del .ini
-├── perfil/                      # busqueda, perfil (CV) y catalogo_servicios: .example versionados; los reales no
+├── perfil/                      # busqueda, perfil (CV), catalogo_servicios y oportunidades: .example versionados; los reales no
 ├── assets/temas/                # imágenes de los personajes: NO versionadas (derechos de autor)
 ├── scripts/                     # ci_local.ps1 (clon del CI) · importar_temas_jaime.ps1
 ├── tests/{unit,integration,ui}  # ui: NiceGUI simulado contra la API real sobre fakes
-├── docs/adr/                    # 0001 fuentes legítimas y clic humano · 0002 scoring explicable · 0003 embudo sin contacto automatizado · 0004 seguimiento de postulaciones · 0005 contratos y MRR · 0006 CV y carta con hechos verificables
+├── docs/adr/                    # 0001 fuentes legítimas y clic humano · 0002 scoring explicable · 0003 embudo sin contacto automatizado · 0004 seguimiento de postulaciones · 0005 contratos y MRR · 0006 CV y carta con hechos verificables · 0007 fuentes de oportunidades y scoring
 ├── docs/runbooks/               # fuente-sin-datos
 ├── Dockerfile                   # multi-stage, no-root, HEALTHCHECK a /health
 └── docker-compose.yml           # api + PostgreSQL 16 con healthcheck; migra al arrancar
@@ -174,6 +179,11 @@ python -m applyops.adapters.inbound.ui.main               # UI en :8080 (otra te
 | GET | `/documentos/{id}` | Una versión: contenido, hechos citados, origen y modelo. |
 | GET | `/documentos/{id}/cv.pdf` · `/documentos/{id}/carta.pdf` | El PDF guardado, como descarga (`CV_<Empresa>_<fecha>.pdf`). |
 | GET | `/documentos/redactor` | Si el perfil del CV está configurado y quién redacta (`claude` con su modelo, o `plantilla`). |
+| POST | `/recolecciones/oportunidades` | Recolecta licitaciones y encargos freelance (candado propio: no bloquea la de ofertas); 409 si ya hay una en curso. |
+| GET | `/oportunidades-externas` | Oportunidades de mayor a menor puntaje; query `fuente`, `min_puntaje`, `incluir_descartadas`, `incluir_vencidas`, `limite`. |
+| GET | `/oportunidades-externas/fuentes` | Cada fuente: si está configurada y su última recolección. |
+| GET | `/oportunidades-externas/{clave}` | Detalle con el desglose del puntaje. |
+| POST | `/oportunidades-externas/{clave}/embudo` | Crea prospecto y oportunidad en «identificado»; 201, o 409 si ya se llevó. No contacta a nadie. |
 | GET / POST | `/prospectos` | Lista (más recientes primero) o registra un prospecto: empresa, canal y contacto comercial. |
 | DELETE | `/prospectos/{id}` | Borrado real del prospecto y sus oportunidades (solicitud de supresión); 204. |
 | GET | `/oportunidades` | Embudo con su prospecto; query `etapa` para una sola columna. |
@@ -219,6 +229,11 @@ Todo error tiene la misma forma; el cliente distingue por `codigo`:
 | `perfil_cv_no_configurado` | 409 | No existe `perfil/perfil.yaml`: copiar el `.example` y completarlo. |
 | `perfil_cv_invalido` | 422 | El perfil del CV está mal escrito (YAML roto, campo faltante, ids repetidos). |
 | `documento_no_encontrado` | 404 | El id del documento generado no existe. |
+| `oportunidad_externa_no_encontrada` | 404 | La clave de la oportunidad externa no existe. |
+| `oportunidad_externa_ya_en_embudo` | 409 | Ya se llevó al embudo; el mensaje trae el id de la oportunidad. |
+| `recoleccion_oportunidades_en_curso` | 409 | Ya hay una recolección de oportunidades corriendo. |
+| `criterios_oportunidades_invalidos` | 422 | `perfil/oportunidades.yaml` mal escrito o pesos que no suman 100. |
+| `oportunidad_externa_invalida` | 422 | Una fuente entregó una oportunidad sin los datos mínimos. |
 | `cotizacion_invalida` | 422 | Paquete, extra o plan que no está en el catálogo. |
 | `cotizacion_no_guardada` | 404 | La oportunidad aún no tiene cotización. |
 | `ruta_no_encontrada` / `metodo_no_permitido` | 404 / 405 | La ruta o el método no existen. |
@@ -254,6 +269,10 @@ Cada respuesta trae `X-Correlation-ID` (se respeta el que envíe el cliente) y l
   la **tarifa efectiva** (en amarillo bajo tu mínimo) y el primer año se recalculan en vivo. Desde una
   oportunidad, «Guardar y ver propuesta» fija su monto y muestra la propuesta en Markdown para copiarla.
   Los precios salen de `perfil/catalogo_servicios.yaml` (si no existe, el `.example`).
+- **Licitaciones:** licitaciones de Mercado Público y encargos freelance de Get on Board, de mayor a menor
+  puntaje, con el estado de cada fuente, filtros por fuente y puntaje mínimo, «Ver descartadas» y el desglose del
+  puntaje. **Llevar al embudo** crea el prospecto y la oportunidad; ofertar lo haces tú. Sin ticket de Mercado
+  Público, la vista explica cómo pedirlo y recolecta solo Get on Board.
 - **Contratos:** el MRR contra la meta de USD 1.500 y los clientes contra la meta de 3, avisos de capacidad
   (más de 4 mantenciones o de 2 Pro) y la lista con la insignia «Horas excedidas». En el detalle se pausa,
   reanuda o termina (con motivo), se cambia de plan con fecha efectiva, se registran horas y se ve la tarifa
@@ -288,6 +307,11 @@ vencidas y salen de la bandeja (probablemente se cerraron); si reaparecen, vuelv
 parcial —una consulta caída, corte por el tope de páginas u ofertas omitidas— no se vence nada, y las
 ofertas cargadas a mano nunca vencen.
 
+**Oportunidades de Servicios** (`perfil/oportunidades.yaml`, [ADR 0007](docs/adr/0007-fuentes-de-oportunidades-y-scoring.md)):
+palabras clave 50 (con peso y sinónimos), monto dentro de tu rango por moneda 25, días hasta el cierre 15 y
+región 10. Lo desconocido vale la mitad; una palabra excluida en el título o un tipo de licitación no permitido
+la descarta con su motivo.
+
 ## Variables de entorno
 
 | Variable | Servicio | Por defecto | Para qué |
@@ -301,6 +325,10 @@ ofertas cargadas a mano nunca vencen.
 | `CLAUDE_MODELO` | api | `claude-opus-5-5` | Modelo que redacta. |
 | `CLAUDE_TIMEOUT_SEGUNDOS` / `CLAUDE_REINTENTOS` | api | `60` / `2` | Timeout y reintentos del SDK (429, 5xx y red); al agotarse, plantilla. |
 | `RECOLECCION_INTERVALO_HORAS` | api | `0` | Cada cuántas horas recolectar sola; `0` = solo manual. |
+| `PERFIL_OPORTUNIDADES_PATH` | api | `perfil/oportunidades.yaml` | Criterios de las oportunidades; si no existe, usa el ejemplo y lo avisa. |
+| `MERCADOPUBLICO_TICKET` | api | vacío | Ticket personal de api.mercadopublico.cl (se pide con Clave Única). Vacío = fuente no configurada. Secreto. |
+| `MERCADOPUBLICO_MAX_DETALLES` / `MERCADOPUBLICO_PAUSA_MS` | api | `60` / `300` | Tope de detalles por ciclo y pausa entre ellos. |
+| `RECOLECCION_OPORTUNIDADES_INTERVALO_HORAS` | api | `0` | Cada cuántas horas recolectar oportunidades; `0` = solo manual. |
 | `HTTP_TIMEOUT_SEGUNDOS` | api | `15` | Timeout de cada llamada a una fuente. |
 | `HTTP_REINTENTOS` | api | `3` | Intentos ante 429/5xx/red (1–6). |
 | `GETONBOARD_URL_BASE` | api | `https://www.getonbrd.com/api/v0` | Base de la API de Get on Board. |
@@ -370,6 +398,10 @@ corrida con **0 nuevas** (idempotente).
 - **Gráficos en SVG desde el servidor, no ECharts:** NiceGUI importa `ui.echart` de forma perezosa y su módulo
   no llegaba al import map cuando el gráfico se creaba después de pedir los datos; el panel quedaba en blanco.
   El SVG es una función pura testeable y toma los colores del tema por variables CSS.
+- **Oportunidades de fuentes oficiales, con el ticket como secreto**
+  ([ADR 0007](docs/adr/0007-fuentes-de-oportunidades-y-scoring.md)): Mercado Público por su API (detalle de a uno,
+  tope por ciclo, `10500` reintentable) y Get on Board freelance. El ticket no aparece en logs, errores ni URL
+  guardadas, y no se guardan datos de los funcionarios compradores. Llevar una al embudo no contacta a nadie.
 - **Cotizar es una función pura, como puntuar.** `cotizar(catalogo, seleccion)` da siempre lo mismo y avisa
   si la tarifa efectiva (total / horas en el peor caso) cae bajo tu mínimo. La oportunidad guarda la
   selección, no los montos: se recalcula con el catálogo vigente (la propuesta enviada es la que vale).
@@ -385,4 +417,4 @@ Backend Engineer → SRE | Python · Django · Kubernetes · Terraform · CI/CD
 - Portafolio: [nicolasandrescl.github.io](https://nicolasandrescl.github.io/)
 - Correo: [nicolas.cano.leal@gmail.com](mailto:nicolas.cano.leal@gmail.com)
 
-ApplyOps v0.9.0 · 1 de diciembre de 2026
+ApplyOps v0.10.0 · 2 de diciembre de 2026

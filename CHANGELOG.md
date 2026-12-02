@@ -6,6 +6,35 @@ Todos los cambios relevantes de ApplyOps. Formato
 
 ## [Sin publicar]
 
+## [0.10.0] — 2026-12-02
+
+Servicios: **fuentes de oportunidades con puntaje explicable**. Licitaciones de Mercado Público (con ticket
+personal opcional) y encargos freelance de Get on Board llegan a una bandeja propia, puntuadas de 0 a 100, y un clic
+las lleva al embudo ([ADR 0007](docs/adr/0007-fuentes-de-oportunidades-y-scoring.md)).
+
+### Añadido
+- (minor) **Criterios** en `perfil/oportunidades.yaml` (gitignored; `perfil/oportunidades.example.yaml`
+  versionado): palabras clave con peso y sinónimos, palabras excluidas, rango de montos por moneda, tipos de
+  licitación permitidos, días mínimos de preparación, regiones y pesos.
+- (minor) **Puntaje de oportunidades** (`domain/servicios/oportunidades_externas.py`): palabras 50, monto 25,
+  plazo 15 y región 10; lo desconocido vale la mitad; descarte con motivo por palabra excluida o tipo no permitido.
+- (minor) **Fuente Mercado Público**: listado de activas, prefiltro por nombre y detalle por código de a uno, con
+  pausa y tope por ciclo; el error `10500` se reintenta. Sin `MERCADOPUBLICO_TICKET` queda «no configurada».
+- (minor) **Fuente Get on Board freelance** (modalidad 3).
+- (minor) Tabla `oportunidades_externas` (migración `0008`) y canal `mercado_publico` en el embudo.
+- (minor) API: `GET /oportunidades-externas` (filtros por fuente, puntaje mínimo y descartadas),
+  `GET /oportunidades-externas/fuentes`, `GET /oportunidades-externas/{clave}`,
+  `POST /oportunidades-externas/{clave}/embudo` y `POST /recolecciones/oportunidades` (candado propio).
+- (minor) UI: vista **Licitaciones** con estado de cada fuente, filtros, desglose del puntaje y botón
+  «Llevar al embudo».
+- Variables `PERFIL_OPORTUNIDADES_PATH`, `MERCADOPUBLICO_TICKET`, `MERCADOPUBLICO_MAX_DETALLES`,
+  `MERCADOPUBLICO_PAUSA_MS` y `RECOLECCION_OPORTUNIDADES_INTERVALO_HORAS`.
+
+### Seguridad
+- El ticket es `SecretStr` y se redacta de logs, errores y URL guardadas (`redactar_url()`); los loggers de
+  `httpx`/`httpcore` quedan en WARNING para que no escriban la URL con el ticket. No se guardan datos personales
+  de los funcionarios compradores.
+
 ## [0.9.0] — 2026-12-01
 
 Hito 3: **CV y carta adaptados a cada postulación**, en PDF y solo con hechos del perfil. Claude reordena y

@@ -14,4 +14,4 @@ verifica que coincida con pyproject, README y CHANGELOG.
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
 """
 
-__version__ = "0.9.0"
+__version__ = "0.10.0"
