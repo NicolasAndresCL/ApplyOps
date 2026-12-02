@@ -28,6 +28,12 @@ services:
       DATABASE_URL: postgresql+psycopg://applyops:${POSTGRES_PASSWORD}@db:5432/applyops
       PERFIL_BUSQUEDA_PATH: ${PERFIL_BUSQUEDA_PATH:-perfil/busqueda.yaml}
       RECOLECCION_INTERVALO_HORAS: ${RECOLECCION_INTERVALO_HORAS:-0}
+      # Licitaciones y encargos (0.10.0): sin ticket, Mercado Público queda «no configurada».
+      PERFIL_OPORTUNIDADES_PATH: ${PERFIL_OPORTUNIDADES_PATH:-perfil/oportunidades.yaml}
+      MERCADOPUBLICO_TICKET: ${MERCADOPUBLICO_TICKET:-}
+      MERCADOPUBLICO_MAX_DETALLES: ${MERCADOPUBLICO_MAX_DETALLES:-60}
+      MERCADOPUBLICO_PAUSA_MS: ${MERCADOPUBLICO_PAUSA_MS:-300}
+      RECOLECCION_OPORTUNIDADES_INTERVALO_HORAS: ${RECOLECCION_OPORTUNIDADES_INTERVALO_HORAS:-0}
       # CV y carta (0.9.0): el perfil real se monta con ./perfil; sin clave, redacta la plantilla.
       PERFIL_CV_PATH: ${PERFIL_CV_PATH:-perfil/perfil.yaml}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}

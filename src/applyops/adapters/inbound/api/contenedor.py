@@ -4,9 +4,11 @@ El composition root (`main.py`) lo arma con las clases concretas y lo deja en
 `app.state`; los tests lo arman con fakes. Los routers nunca instancian nada.
 Desde la 0.5.0 lleva también el caso de uso del embudo comercial, y desde la
 0.6.0 el cotizador, desde la 0.7.0 el seguimiento de postulaciones, desde la 0.8.0 los
-contratos de mantención y desde la 0.9.0 la generación del CV y la carta adaptados.
+contratos de mantención, desde la 0.9.0 la generación del CV y la carta adaptados y desde
+la 0.10.0 los tres casos de uso de las oportunidades externas (recolectar, consultar y llevar
+al embudo).
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
 """
 
 from __future__ import annotations
@@ -23,6 +25,11 @@ from applyops.application.registrar_manual import RegistrarOfertaManual
 from applyops.application.servicios.contratos import GestionarContratos
 from applyops.application.servicios.cotizador import Cotizador
 from applyops.application.servicios.embudo import GestionarEmbudo
+from applyops.application.servicios.oportunidades_externas import (
+    ConsultarOportunidades,
+    LlevarAlEmbudo,
+    RecolectarOportunidades,
+)
 from applyops.domain.puertos import RepoOfertas
 
 
@@ -37,6 +44,9 @@ class Contenedor:
     postulaciones: SeguirPostulaciones
     contratos: GestionarContratos
     documentos: GenerarDocumentos
+    recolectar_oportunidades: RecolectarOportunidades
+    consultar_oportunidades: ConsultarOportunidades
+    llevar_al_embudo: LlevarAlEmbudo
 
 
 def obtener_contenedor(request: Request) -> Contenedor:

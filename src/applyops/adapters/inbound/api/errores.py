@@ -11,9 +11,11 @@ postulaciones (422 inválida, 404 no encontrada, 409 ya se sigue esa oferta) y d
 contratos de mantención (422 inválido, 404 no encontrado, 409 duplicado o sin oportunidad
 ganada) y del CV y la carta adaptados (409 perfil del CV sin configurar, 422 perfil inválido,
 404 documento no encontrado; `RedaccionNoDisponibleError` es interno y sin mapeo: lo atrapa el
-caso de uso para caer a la plantilla, y si se filtrara saldría como 500 genérico).
+caso de uso para caer a la plantilla, y si se filtrara saldría como 500 genérico) y de las
+oportunidades externas (404 no encontrada, 409 ya llevada al embudo o recolección en curso, 422
+criterios inválidos).
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
 """
 
 from __future__ import annotations
@@ -32,9 +34,13 @@ from applyops.domain.errores import (
     ContratoNoEncontradoError,
     CotizacionInvalidaError,
     CotizacionNoGuardadaError,
+    CriteriosOportunidadesInvalidosError,
     DocumentoNoEncontradoError,
     OfertaInvalidaError,
     OfertaNoEncontradaError,
+    OportunidadExternaInvalidaError,
+    OportunidadExternaNoEncontradaError,
+    OportunidadExternaYaEnEmbudoError,
     OportunidadNoEncontradaError,
     OportunidadNoGanadaError,
     PerfilCvInvalidoError,
@@ -45,6 +51,7 @@ from applyops.domain.errores import (
     ProspectoInvalidoError,
     ProspectoNoEncontradoError,
     RecoleccionEnCursoError,
+    RecoleccionOportunidadesEnCursoError,
     TransicionInvalidaError,
 )
 
@@ -70,6 +77,11 @@ ESTADOS: dict[type[ApplyOpsError], int] = {
     PerfilCvNoConfiguradoError: 409,  # falta perfil/perfil.yaml: se arregla copiando el ejemplo
     PerfilCvInvalidoError: 422,  # el perfil del CV está mal escrito
     DocumentoNoEncontradoError: 404,
+    OportunidadExternaNoEncontradaError: 404,
+    OportunidadExternaYaEnEmbudoError: 409,  # el mensaje trae el id de la oportunidad existente
+    RecoleccionOportunidadesEnCursoError: 409,
+    CriteriosOportunidadesInvalidosError: 422,
+    OportunidadExternaInvalidaError: 422,
 }
 
 

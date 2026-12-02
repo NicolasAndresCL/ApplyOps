@@ -6,7 +6,9 @@ seguimiento de postulaciones (`/postulaciones`, `/postulacion/{id}`) en
 `vistas_postulaciones.py`, los contratos de mantención (`/contratos`, `/contrato/{id}`)
 en `vistas_contratos.py` y el panel de Servicios (`/panel`) en `vista_panel.py`; las
 piezas compartidas (`Marcar`, `pildora`, `tarjeta_error`), en `comunes.py`. El detalle
-de una oferta ofrece «Seguir postulación» (o «Ver postulación» si ya se sigue).
+de una oferta ofrece «Seguir postulación» (o «Ver postulación» si ya se sigue). Las licitaciones y
+encargos freelance (`/licitaciones`, `/licitaciones/{clave}`, 0.10.0) viven en
+`vistas_licitaciones.py`.
 
 `construir_raiz(cliente, assets)` devuelve la función raíz que recibe `ui.run`:
 arma el layout (sidebar + header con los temas de Jaime) y enruta con
@@ -18,7 +20,7 @@ parámetro; `marcar` es propio de cada cliente (resalta el menú y fija el títu
 La UI no decide nada de negocio: todo sale de la API por `ClienteApi`. Ningún
 botón postula: «Abrir la oferta» lleva al portal y el clic final es humano.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
 """
 
 import json
@@ -30,11 +32,18 @@ from nicegui import app, ui
 
 from applyops.adapters.inbound.ui import temas
 from applyops.adapters.inbound.ui.cliente import ApiNoDisponibleError, ApiRechazoError, ClienteApi
-from applyops.adapters.inbound.ui.comunes import Marcar, pildora, tarjeta_error
+from applyops.adapters.inbound.ui.comunes import (
+    Marcar,
+    pildora,
+    tarjeta_desglose,
+    tarjeta_error,
+    tramo,
+)
 from applyops.adapters.inbound.ui.vista_cotizador import vista_cotizador
 from applyops.adapters.inbound.ui.vista_panel import vista_panel
 from applyops.adapters.inbound.ui.vistas_contratos import vista_contrato, vista_contratos
 from applyops.adapters.inbound.ui.vistas_embudo import vista_embudo, vista_oportunidad
+from applyops.adapters.inbound.ui.vistas_licitaciones import vista_licitacion, vista_licitaciones
 from applyops.adapters.inbound.ui.vistas_postulaciones import vista_postulacion, vista_postulaciones
 
 logger = logging.getLogger(__name__)
@@ -63,14 +72,11 @@ FILTRO_IDIOMA = {
     "pt": "Portugués",
     "no_indica": "No indica",
 }
-# Tramos de color del puntaje en la bandeja.
-UMBRAL_ALTO = 75
-UMBRAL_MEDIO = 50
-
 NAV = (
     ("/", "inbox", "Bandeja"),
     ("/nueva", "add_link", "Cargar oferta"),
     ("/postulaciones", "assignment_turned_in", "Postulaciones"),
+    ("/licitaciones", "gavel", "Licitaciones"),
     ("/embudo", "view_kanban", "Embudo"),
     ("/cotizador", "request_quote", "Cotizador"),
     ("/contratos", "handshake", "Contratos"),
@@ -88,13 +94,6 @@ COLUMNAS: list[dict[str, Any]] = [
     {"name": "idioma", "label": "Idioma", "field": "idioma", "align": "left"},
     {"name": "fuente", "label": "Fuente", "field": "fuente", "align": "left"},
 ]
-
-
-def tramo(puntaje: int) -> str:
-    """Clase CSS del puntaje: alto, medio o bajo."""
-    if puntaje >= UMBRAL_ALTO:
-        return "alto"
-    return "medio" if puntaje >= UMBRAL_MEDIO else "bajo"
 
 
 def texto_sueldo(minimo: int | None, maximo: int | None) -> str:
@@ -194,6 +193,8 @@ def construir_raiz(cliente: ClienteApi, assets: temas.AssetsTema) -> Callable[[]
                     "/nueva": vista_nueva,
                     "/postulaciones": vista_postulaciones,
                     "/postulacion/{id}": vista_postulacion,
+                    "/licitaciones": vista_licitaciones,
+                    "/licitaciones/{clave}": vista_licitacion,
                     "/embudo": vista_embudo,
                     "/embudo/{id}": vista_oportunidad,
                     "/cotizador": vista_cotizador,
@@ -417,16 +418,7 @@ async def vista_detalle(cliente: ClienteApi, marcar: Marcar, clave: str) -> None
             ).props("flat")
             ui.label("ApplyOps no postula por ti: el clic final es tuyo.").classes("ao-mute")
 
-    with ui.card().classes("ao-card w-full q-pa-lg").mark("desglose"):
-        ui.label("Por qué este puntaje").classes("ao-titulo text-h6")
-        for c in o["componentes"]:
-            with ui.row().classes("w-full items-center no-wrap gap-3"):
-                ui.label(c["nombre"].capitalize()).style("width:90px").classes("text-weight-medium")
-                ui.linear_progress(
-                    value=c["puntos"] / c["maximo"] if c["maximo"] else 0, show_value=False
-                ).props("rounded size=10px").classes("col")
-                ui.label(f"{c['puntos']:g}/{c['maximo']:g}").style("width:64px").classes("ao-dim")
-            ui.label(c["detalle"]).classes("ao-mute text-caption").style("margin-left:102px")
+    tarjeta_desglose(o["componentes"])
 
     with (
         ui.card().classes("ao-card w-full q-pa-md"),

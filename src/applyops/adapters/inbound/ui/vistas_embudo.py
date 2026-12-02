@@ -8,7 +8,7 @@ Desde la 0.8.0, el detalle de una oportunidad ganada ofrece «Abrir contrato de 
 (con el plan de su cotización o, si no tiene, el que se elija) o «Ver contrato» si ya
 tiene uno sin terminar; el contrato lo crea la API, la UI solo lo pide.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
 """
 
 from __future__ import annotations
@@ -35,6 +35,7 @@ CANALES = {
     "referido": "Referido",
     "compra_agil": "Compra Ágil",
     "getonboard": "Get on Board",
+    "mercado_publico": "Mercado Público",
     "contra": "Contra",
     "evento": "Evento",
     "otro": "Otro",

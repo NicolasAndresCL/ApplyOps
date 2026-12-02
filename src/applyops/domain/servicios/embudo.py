@@ -5,9 +5,10 @@ Una `Oportunidad` es un proyecto posible con ese prospecto; avanza por `Etapa`
 según `TRANSICIONES` y guarda su historial. Todo es inmutable: `avanzar()`
 devuelve una oportunidad nueva y lanza `TransicionInvalidaError` si el paso no
 está permitido. Nada de esto contacta a nadie: registra lo que la persona hizo.
-Desde la 0.6.0 la oportunidad guarda su última selección de cotización.
+Desde la 0.6.0 la oportunidad guarda su última selección de cotización. Desde la 0.10.0 el
+canal `mercado_publico` identifica a los prospectos que vienen de una licitación.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-11-29
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ class Canal(StrEnum):
     REFERIDO = "referido"
     COMPRA_AGIL = "compra_agil"
     GETONBOARD = "getonboard"
+    MERCADO_PUBLICO = "mercado_publico"  # 0.10.0: licitaciones llevadas desde «Licitaciones»
     CONTRA = "contra"
     EVENTO = "evento"
     OTRO = "otro"

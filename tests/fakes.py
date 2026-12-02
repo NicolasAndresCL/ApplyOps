@@ -7,9 +7,11 @@ y un generador de ids secuenciales, desde la 0.6.0 el catálogo de ejemplo del c
 desde la 0.7.0 el repositorio en memoria de las postulaciones y desde la 0.8.0 el de los
 contratos de mantención (con el mismo catálogo en el cotizador y en los contratos) y desde la
 0.9.0 el perfil de CV ficticio (`un_perfil_cv`), la fuente del perfil, el redactor y el
-generador de PDF falsos y el repositorio en memoria de los documentos.
+generador de PDF falsos y el repositorio en memoria de los documentos. Desde la 0.10.0 suma los
+criterios y las fuentes de oportunidades de prueba (`un_criterios`, `una_externa`,
+`FuenteOportunidadesFalsa`, `FuenteOportunidadesCaida`) y el repositorio en memoria de la bandeja.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
 """
 
 from __future__ import annotations
@@ -17,7 +19,7 @@ from __future__ import annotations
 import itertools
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +33,11 @@ from applyops.application.registrar_manual import RegistrarOfertaManual
 from applyops.application.servicios.contratos import GestionarContratos
 from applyops.application.servicios.cotizador import Cotizador
 from applyops.application.servicios.embudo import GestionarEmbudo
+from applyops.application.servicios.oportunidades_externas import (
+    ConsultarOportunidades,
+    LlevarAlEmbudo,
+    RecolectarOportunidades,
+)
 from applyops.domain.cv import (
     ContenidoDocumentos,
     ContextoRedaccion,
@@ -53,6 +60,7 @@ from applyops.domain.errores import (
     DocumentoNoEncontradoError,
     FuenteNoDisponibleError,
     OfertaNoEncontradaError,
+    OportunidadExternaNoEncontradaError,
     OportunidadNoEncontradaError,
     PostulacionDuplicadaError,
     PostulacionNoEncontradaError,
@@ -73,6 +81,15 @@ from applyops.domain.scoring import OfertaPuntuada, Puntaje
 from applyops.domain.servicios.contratos import Contrato, EstadoContrato
 from applyops.domain.servicios.cotizacion import Catalogo
 from applyops.domain.servicios.embudo import Etapa, Oportunidad, Prospecto
+from applyops.domain.servicios.oportunidades_externas import (
+    FUENTE_MERCADO_PUBLICO,
+    CriteriosOportunidades,
+    OportunidadExterna,
+    OportunidadPuntuada,
+    PesosOportunidades,
+    RangoMonto,
+)
+from applyops.domain.servicios.puertos import FiltroOportunidades, ResultadoBusquedaOportunidades
 
 AHORA = datetime(2026, 11, 25, 12, 0, tzinfo=UTC)
 CATALOGO_EJEMPLO = (
@@ -150,6 +167,9 @@ def contenedor_de_prueba(
     fuente_perfil_cv: FuentePerfilCv | None = None,
     redactor: RedactorCv | None = None,
     repo_documentos: RepoDocumentosEnMemoria | None = None,
+    fuentes_oportunidades: Sequence[FuenteOportunidadesFalsa | FuenteOportunidadesCaida] = (),
+    repo_oportunidades: RepoOportunidadesEnMemoria | None = None,
+    criterios_oportunidades: CriteriosOportunidades | None = None,
 ) -> Contenedor:
     """Contenedor completo de la API sobre fakes; el reloj queda fijo en `AHORA`.
 
@@ -164,14 +184,18 @@ def contenedor_de_prueba(
     )
     documentos = repo_documentos if repo_documentos is not None else RepoDocumentosEnMemoria()
     catalogo = un_catalogo()
+    externas = (
+        repo_oportunidades if repo_oportunidades is not None else RepoOportunidadesEnMemoria()
+    )
+    gestionar_embudo = GestionarEmbudo(
+        embudo, reloj=lambda: AHORA, generar_id=ids_secuenciales(), repo_contratos=contratos
+    )
     return Contenedor(
         recolectar=recolectar or RecolectarOfertas(fuentes, repo, perfil, reloj=lambda: AHORA),
         consultar=ConsultarOfertas(repo),
         registrar=RegistrarOfertaManual(repo, perfil, reloj=lambda: AHORA),
         repo=repo,
-        embudo=GestionarEmbudo(
-            embudo, reloj=lambda: AHORA, generar_id=ids_secuenciales(), repo_contratos=contratos
-        ),
+        embudo=gestionar_embudo,
         cotizador=Cotizador(catalogo, embudo, reloj=lambda: AHORA),
         postulaciones=SeguirPostulaciones(
             postulaciones,
@@ -193,6 +217,14 @@ def contenedor_de_prueba(
             reloj=lambda: AHORA,
             generar_id=ids_secuenciales("doc"),
         ),
+        recolectar_oportunidades=RecolectarOportunidades(
+            fuentes_oportunidades,
+            externas,
+            criterios_oportunidades or un_criterios(),
+            reloj=lambda: AHORA,
+        ),
+        consultar_oportunidades=ConsultarOportunidades(externas, reloj=lambda: AHORA),
+        llevar_al_embudo=LlevarAlEmbudo(externas, gestionar_embudo),
     )
 
 
@@ -656,3 +688,133 @@ def un_contenido(
     seleccion = seleccionar(perfil, texto_oferta, ("Python", "FastAPI", "Docker"), idioma)
     redaccion = redactar_con_plantilla(perfil, seleccion, titulo, empresa, idioma)
     return armar_contenido(perfil, seleccion, redaccion, titulo, empresa, date(2026, 12, 1))
+
+
+def un_criterios(**cambios: Any) -> CriteriosOportunidades:
+    """Criterios de oportunidades de prueba: palabras de software, CLP 1–25 M, 5 días de margen."""
+    base = CriteriosOportunidades(
+        palabras=(
+            Skill("desarrollo de software", 3, ("software a medida",)),
+            Skill("sistema web", 3, ("plataforma web",)),
+            Skill("aplicación móvil", 3, ("app móvil",)),
+            Skill("API", 2),
+            Skill("automatización", 2),
+            Skill("dashboard", 1),
+        ),
+        saturacion_palabras=8,
+        palabras_excluidas=("obra", "obras", "aseo", "arriendo de inmueble"),
+        montos={"CLP": RangoMonto(1_000_000, 25_000_000), "USD": RangoMonto(1_500, 20_000)},
+        tipos_permitidos=("L1", "LE", "freelance"),
+        dias_minimos_preparacion=5,
+        regiones=(),
+        pesos=PesosOportunidades(),
+    )
+    return replace(base, **cambios)
+
+
+def una_externa(**cambios: Any) -> OportunidadExterna:
+    """Licitación de prueba que calza con todo: software, CLP 8 M, cierra en 10 días."""
+    base = OportunidadExterna(
+        fuente=FUENTE_MERCADO_PUBLICO,
+        id_externo="1000-1-LE26",
+        titulo="Desarrollo de software para gestión de solicitudes",
+        comprador="Municipalidad de Ejemplo",
+        url="https://www.mercadopublico.cl/Procurement/Modules/RFB/DetailsAcquisition.aspx?idlicitacion=1000-1-LE26",
+        descripcion="Sistema web con API y dashboard para la unidad de partes.",
+        unidad="Dirección de Tecnología",
+        region="Región Metropolitana de Santiago",
+        tipo="LE",
+        monto=8_000_000.0,
+        moneda="CLP",
+        publicada_en=AHORA - timedelta(days=3),
+        cierra_en=AHORA + timedelta(days=10),
+    )
+    return replace(base, **cambios)
+
+
+class FuenteOportunidadesFalsa:
+    """Devuelve oportunidades fijas y cuenta cuántas veces la llamaron."""
+
+    def __init__(
+        self,
+        nombre: str,
+        oportunidades: Sequence[OportunidadExterna] = (),
+        configurada: bool = True,
+        completa: bool = True,
+        motivo: str = "",
+    ) -> None:
+        self.nombre = nombre
+        self.configurada = configurada
+        self.oportunidades = list(oportunidades)
+        self.completa = completa
+        self.motivo = motivo
+        self.llamadas = 0
+
+    def buscar(self) -> ResultadoBusquedaOportunidades:
+        self.llamadas += 1
+        return ResultadoBusquedaOportunidades(list(self.oportunidades), self.completa, self.motivo)
+
+
+class FuenteOportunidadesCaida:
+    """Siempre falla como falla una fuente real tras agotar reintentos."""
+
+    configurada = True
+
+    def __init__(self, nombre: str = "caida", motivo: str = "HTTP 503 tras 3 intentos") -> None:
+        self.nombre = nombre
+        self._motivo = motivo
+
+    def buscar(self) -> ResultadoBusquedaOportunidades:
+        raise FuenteNoDisponibleError(self.nombre, self._motivo)
+
+
+class RepoOportunidadesEnMemoria:
+    """Misma semántica que `RepoOportunidadesExternasSqlAlchemy`: idempotente por clave."""
+
+    def __init__(self) -> None:
+        self.filas: dict[str, OportunidadPuntuada] = {}
+
+    def guardar(self, puntuadas: Sequence[OportunidadPuntuada]) -> int:
+        nuevas = 0
+        for p in puntuadas:
+            previa = self.filas.get(p.oportunidad.clave)
+            if previa is None:
+                nuevas += 1
+                self.filas[p.oportunidad.clave] = replace(p, vencida_en=None)
+            else:
+                self.filas[p.oportunidad.clave] = replace(
+                    p,
+                    vista_por_primera_vez=previa.vista_por_primera_vez,
+                    oportunidad_embudo_id=previa.oportunidad_embudo_id,
+                    vencida_en=None,
+                )
+        return nuevas
+
+    def marcar_vencidas(self, fuente: str, vigentes: Collection[str], momento: datetime) -> int:
+        vencidas = 0
+        for clave, p in self.filas.items():
+            if p.oportunidad.fuente == fuente and clave not in vigentes and p.vencida_en is None:
+                self.filas[clave] = replace(p, vencida_en=momento)
+                vencidas += 1
+        return vencidas
+
+    def listar(self, filtro: FiltroOportunidades) -> list[OportunidadPuntuada]:
+        filas = [
+            p
+            for p in self.filas.values()
+            if p.puntaje.total >= filtro.min_puntaje
+            and (filtro.fuente is None or p.oportunidad.fuente == filtro.fuente)
+            and (filtro.incluir_descartadas or not p.puntaje.descartada)
+            and (filtro.incluir_vencidas or p.vencida_en is None)
+        ]
+        filas.sort(key=lambda p: (-p.puntaje.total, p.oportunidad.clave))
+        return filas[: filtro.limite]
+
+    def obtener(self, clave: str) -> OportunidadPuntuada:
+        try:
+            return self.filas[clave]
+        except KeyError:
+            raise OportunidadExternaNoEncontradaError(clave) from None
+
+    def marcar_en_embudo(self, clave: str, oportunidad_id: str | None) -> None:
+        self.filas[clave] = replace(self.obtener(clave), oportunidad_embudo_id=oportunidad_id)

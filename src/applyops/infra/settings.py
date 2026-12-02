@@ -5,9 +5,12 @@ falla al arrancar si falta algo obligatorio, no a la primera request.
 Desde la 0.6.0 incluye la ruta del catálogo de servicios del cotizador. Desde la 0.9.0, la
 ruta del perfil del CV y la configuración de Claude (clave opcional, modelo, timeout y
 reintentos): sin `ANTHROPIC_API_KEY` el CV y la carta se redactan con plantilla. La clave es
-`SecretStr`: no sale en `repr()` ni en logs.
+`SecretStr`: no sale en `repr()` ni en logs. Desde la 0.10.0, los criterios de oportunidades, el
+ticket de Mercado Público (`MERCADOPUBLICO_TICKET`, también `SecretStr`; vacío = fuente no
+configurada), su tope de detalles y pausa, y el intervalo de la recolección programada de
+oportunidades (0 = solo manual).
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
 """
 
 from __future__ import annotations
@@ -39,6 +42,24 @@ class Settings(BaseSettings):
     claude_modelo: str = "claude-opus-5-5"
     claude_timeout_segundos: float = Field(default=60, gt=0)
     claude_reintentos: int = Field(default=2, ge=0, le=5)
+    # Oportunidades externas (0.10.0): criterios, Mercado Público y su recolección programada.
+    perfil_oportunidades_path: Path = Path("perfil/oportunidades.yaml")
+    # Ticket personal de api.mercadopublico.cl. Vacío o ausente = la fuente queda «no configurada».
+    mercadopublico_ticket: SecretStr | None = None
+    mercadopublico_url_base: str = (
+        "https://api.mercadopublico.cl/servicios/v1/publico/licitaciones.json"
+    )
+    # Tope de detalles que se piden por ciclo (la API admite 10.000 peticiones diarias por ticket).
+    mercadopublico_max_detalles: int = Field(default=60, ge=1, le=500)
+    # Pausa entre detalles: las peticiones van de a una y el servidor castiga las simultáneas.
+    mercadopublico_pausa_ms: int = Field(default=300, ge=0, le=5000)
+    recoleccion_oportunidades_intervalo_horas: float = Field(default=0, ge=0)
+
+    @property
+    def hay_ticket_mercadopublico(self) -> bool:
+        """¿Hay un ticket utilizable? Una variable vacía o con espacios no cuenta."""
+        ticket = self.mercadopublico_ticket
+        return ticket is not None and bool(ticket.get_secret_value().strip())
 
     @property
     def hay_clave_claude(self) -> bool:

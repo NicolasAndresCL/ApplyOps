@@ -4,23 +4,37 @@ Viven aparte para que `vistas.py` (layout y bandeja), `vistas_embudo.py`,
 `vistas_postulaciones.py`, `vistas_contratos.py` y `vista_panel.py` las usen sin
 importarse entre sí. `fecha_local` pasa un instante ISO de la API (UTC) a la fecha
 `AAAA-MM-DD` de la zona de la persona y `fecha_hora_local` le suma la hora (`HH:MM`), para
-distinguir las versiones de un mismo día del CV y la carta.
+distinguir las versiones de un mismo día del CV y la carta. Desde la 0.10.0 incluye `tramo()` (el
+color del puntaje) y `tarjeta_desglose()` (las barras de «Por qué este puntaje»), que comparten el
+detalle de una oferta y el de una licitación.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
 """
 
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from datetime import datetime
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from nicegui import ui
 
 ZONA_UI = ZoneInfo("America/Santiago")
 
+# Tramos de color del puntaje (bandeja de ofertas y de licitaciones).
+UMBRAL_ALTO = 75
+UMBRAL_MEDIO = 50
+
 # Resalta el ítem del menú (o ninguno con None) y fija el título del header.
 Marcar = Callable[[str | None, str], None]
+
+
+def tramo(puntaje: int) -> str:
+    """Clase CSS del puntaje: alto, medio o bajo."""
+    if puntaje >= UMBRAL_ALTO:
+        return "alto"
+    return "medio" if puntaje >= UMBRAL_MEDIO else "bajo"
 
 
 def fecha_local(instante: str) -> str:
@@ -45,6 +59,20 @@ def pildora(texto: str, icono: str) -> ui.row:
         ui.icon(icono, size="16px").classes("ao-accent")
         ui.label(texto)
     return fila
+
+
+def tarjeta_desglose(componentes: list[dict[str, Any]]) -> None:
+    """Tarjeta «Por qué este puntaje»: una barra y su explicación por componente."""
+    with ui.card().classes("ao-card w-full q-pa-lg").mark("desglose"):
+        ui.label("Por qué este puntaje").classes("ao-titulo text-h6")
+        for c in componentes:
+            with ui.row().classes("w-full items-center no-wrap gap-3"):
+                ui.label(c["nombre"].capitalize()).style("width:90px").classes("text-weight-medium")
+                ui.linear_progress(
+                    value=c["puntos"] / c["maximo"] if c["maximo"] else 0, show_value=False
+                ).props("rounded size=10px").classes("col")
+                ui.label(f"{c['puntos']:g}/{c['maximo']:g}").style("width:64px").classes("ao-dim")
+            ui.label(c["detalle"]).classes("ao-mute text-caption").style("margin-left:102px")
 
 
 def tarjeta_error(mensaje: str, reintentar: Callable[[], Awaitable[None]]) -> None:

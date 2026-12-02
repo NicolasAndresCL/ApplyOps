@@ -8,9 +8,10 @@ Tablas: `ofertas` (búsqueda de empleo), desde la 0.5.0 `prospectos` y
 `oportunidades` (embudo comercial del módulo Servicios) y desde la 0.7.0
 `postulaciones` (seguimiento de las ofertas que se postulan) y desde la 0.8.0
 `contratos` (mantenciones del módulo Servicios, con su historial y horas en JSON) y desde
-la 0.9.0 `documentos_postulacion` (CV y cartas generados, con los bytes de sus PDF).
+la 0.9.0 `documentos_postulacion` (CV y cartas generados, con los bytes de sus PDF) y desde la
+0.10.0 `oportunidades_externas` (licitaciones y encargos freelance con su puntaje).
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
 """
 
 from __future__ import annotations
@@ -68,6 +69,46 @@ class OfertaFila(Base):
     __table_args__ = (
         Index("ix_ofertas_puntaje", "puntaje"),
         Index("ix_ofertas_fuente", "fuente"),
+    )
+
+
+class OportunidadExternaFila(Base):
+    """Licitación o encargo freelance de la bandeja «Licitaciones» (0.10.0), con su puntaje.
+
+    `clave` = `fuente:id_externo`. Sin FK a `oportunidades` (el embudo): `oportunidad_embudo_id`
+    solo apunta, y si esa oportunidad se borra, llevarla otra vez es posible. `monto` va tal cual
+    lo publicó la fuente, en su `moneda`, sin convertir. Del comprador solo organismo, unidad y
+    región: nada de las personas que publican (minimización de datos).
+    """
+
+    __tablename__ = "oportunidades_externas"
+
+    clave: Mapped[str] = mapped_column(String(300), primary_key=True)
+    fuente: Mapped[str] = mapped_column(String(50))
+    id_externo: Mapped[str] = mapped_column(String(250))
+    titulo: Mapped[str] = mapped_column(String(500))
+    descripcion: Mapped[str] = mapped_column(Text)
+    comprador: Mapped[str] = mapped_column(String(510))
+    unidad: Mapped[str | None] = mapped_column(String(510))
+    region: Mapped[str | None] = mapped_column(String(510))
+    tipo: Mapped[str | None] = mapped_column(String(20))
+    monto: Mapped[float | None] = mapped_column(Float)
+    moneda: Mapped[str | None] = mapped_column(String(10))
+    publicada_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cierra_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    url: Mapped[str] = mapped_column(String(1000))
+    puntaje: Mapped[int] = mapped_column(Integer)
+    descarte: Mapped[str | None] = mapped_column(String(300))
+    componentes: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    vista_por_primera_vez: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    vista_por_ultima_vez: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Cuándo una recolección completa de su fuente dejó de traerla. None = vigente.
+    vencida_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    oportunidad_embudo_id: Mapped[str | None] = mapped_column(String(32))
+
+    __table_args__ = (
+        Index("ix_oportunidades_externas_puntaje", "puntaje"),
+        Index("ix_oportunidades_externas_fuente", "fuente"),
     )
 
 
