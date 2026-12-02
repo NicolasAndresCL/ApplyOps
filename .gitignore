@@ -19,6 +19,7 @@ htmlcov/
 .env
 perfil/busqueda.yaml
 perfil/perfil.yaml
+perfil/oportunidades.yaml
 salida/
 
 # Documentación personal (no versionada, regla global)

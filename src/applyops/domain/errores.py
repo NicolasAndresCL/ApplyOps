@@ -9,9 +9,11 @@ y transiciones de etapa) desde la 0.6.0 los del cotizador y desde la 0.7.0 los d
 de postulaciones (inválida, no encontrada y duplicada) y desde la 0.8.0 los de los
 contratos de mantención (inválido, no encontrado, duplicado y oportunidad no ganada) y desde la
 0.9.0 los del CV y la carta adaptados (perfil sin configurar o inválido, documento no
-encontrado y el interno de redacción no disponible, que dispara el respaldo a plantilla).
+encontrado y el interno de redacción no disponible, que dispara el respaldo a plantilla) y desde
+la 0.10.0 los de las oportunidades externas (licitaciones y freelance: no encontrada, ya llevada
+al embudo, recolección en curso y criterios inválidos).
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
 """
 
 from __future__ import annotations
@@ -216,6 +218,51 @@ class RedaccionNoDisponibleError(ApplyOpsError):
     def __init__(self, motivo: str) -> None:
         super().__init__(motivo)
         self.motivo = motivo
+
+
+class OportunidadExternaInvalidaError(ApplyOpsError):
+    """Una oportunidad externa viola una invariante (sin título o comprador, monto negativo)."""
+
+    codigo = "oportunidad_externa_invalida"
+
+
+class OportunidadExternaNoEncontradaError(ApplyOpsError):
+    """No existe una oportunidad externa (licitación o freelance) con esa clave."""
+
+    codigo = "oportunidad_externa_no_encontrada"
+
+    def __init__(self, clave: str) -> None:
+        super().__init__(f"No existe la oportunidad externa {clave!r}")
+        self.clave = clave
+
+
+class OportunidadExternaYaEnEmbudoError(ApplyOpsError):
+    """La oportunidad externa ya se llevó al embudo: llevarla dos veces duplicaría el prospecto."""
+
+    codigo = "oportunidad_externa_ya_en_embudo"
+
+    def __init__(self, clave: str, oportunidad_id: str) -> None:
+        super().__init__(
+            f"La oportunidad externa {clave!r} ya está en el embudo "
+            f"(oportunidad {oportunidad_id!r})"
+        )
+        self.clave = clave
+        self.oportunidad_id = oportunidad_id
+
+
+class RecoleccionOportunidadesEnCursoError(ApplyOpsError):
+    """Ya hay una recolección de oportunidades corriendo; otra duplicaría las llamadas."""
+
+    codigo = "recoleccion_oportunidades_en_curso"
+
+    def __init__(self) -> None:
+        super().__init__("Ya hay una recolección de oportunidades en curso; espera a que termine")
+
+
+class CriteriosOportunidadesInvalidosError(ApplyOpsError):
+    """`perfil/oportunidades.yaml` no existe, está mal escrito o sus pesos no suman 100."""
+
+    codigo = "criterios_oportunidades_invalidos"
 
 
 class OportunidadNoGanadaError(ApplyOpsError):

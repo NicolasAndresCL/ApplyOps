@@ -1,0 +1,66 @@
+# Criterios de las licitaciones y encargos freelance (módulo Servicios, 0.10.0).
+# Copia este archivo a perfil/oportunidades.yaml (no versionado) y ajústalo.
+# El puntaje (0–100) suma cuatro componentes; sus máximos están en `pesos`.
+# Se compara sin tildes ni mayúsculas y como palabra completa («app» no calza con «apple»).
+
+# Palabras clave. peso 1–3: cuánto suma si el título o la descripción la mencionan.
+palabras:
+  - { nombre: desarrollo de software, peso: 3, sinonimos: [desarrollo software, software a medida, desarrollo de sistemas, fábrica de software] }
+  - { nombre: sistema web, peso: 3, sinonimos: [aplicación web, aplicacion web, plataforma web, sitio web, portal web, web app] }
+  - { nombre: aplicación móvil, peso: 3, sinonimos: [app móvil, app movil, aplicación mobile, app] }
+  - { nombre: plataforma, peso: 2, sinonimos: [plataforma digital, plataforma informática] }
+  - { nombre: API, peso: 2, sinonimos: [APIs, servicios web, web services, webservice] }
+  - { nombre: integración, peso: 2, sinonimos: [interoperabilidad, integración de sistemas] }
+  - { nombre: automatización, peso: 2, sinonimos: [automatizar, automatización de procesos, rpa] }
+  - { nombre: mantención de sistemas, peso: 2, sinonimos: [mantención de software, mantenimiento de software, soporte de sistemas, mantención evolutiva] }
+  - { nombre: dashboard, peso: 1, sinonimos: [tablero de control, cuadro de mando, panel de control, business intelligence] }
+  - { nombre: base de datos, peso: 1, sinonimos: [bases de datos, postgresql, sql] }
+  - { nombre: portal, peso: 1, sinonimos: [intranet, extranet] }
+  - { nombre: sistema de información, peso: 1, sinonimos: [sistema informático, sistema informatico, software] }
+
+# Suma de pesos que ya da el 100 % del componente palabras (evita premiar textos que listan todo).
+saturacion_palabras: 8
+
+# Si el TÍTULO contiene alguna, la oportunidad se descarta (queda con puntaje 0 y su motivo).
+palabras_excluidas:
+  - obra
+  - obras
+  - construcción
+  - construccion
+  - aseo
+  - alimentación
+  - alimentacion
+  - vehículo
+  - vehiculo
+  - vehículos
+  - vehiculos
+  - arriendo de inmueble
+  - arriendo de inmuebles
+  - mobiliario
+  - combustible
+  - insumos médicos
+  - medicamentos
+
+# Rango de montos que te interesa, por moneda (mínimo, máximo), sin convertir entre monedas.
+# Una moneda sin rango (UF = CLF, UTM, EUR…) o un monto no publicado valen la mitad del componente.
+montos:
+  CLP: [1000000, 25000000]
+  USD: [1500, 20000]
+
+# Tipos que no se descartan. Mercado Público: L1 (< 100 UTM), LE (100–1.000 UTM), LP (1.000–2.000),
+# LQ, LR, LS (servicios personales especializados) y las privadas (E2, CO, B2, H2, I2).
+# Los encargos de Get on Board en modalidad freelance llevan el tipo «freelance».
+tipos_permitidos: [L1, LE, freelance]
+
+# Días de margen hasta el cierre para preparar una oferta; con menos, el componente baja.
+dias_minimos_preparacion: 5
+
+# Regiones aceptadas (vacío = todas). Se compara con la región de la unidad compradora.
+regiones: []
+
+# Puntos máximos de cada componente; deben sumar 100.
+pesos:
+  palabras: 50
+  monto: 25
+  plazo: 15
+  region: 10

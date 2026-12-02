@@ -14,9 +14,11 @@ desde la 0.6.0 el cotizador (catálogo, simular, guardar y propuesta en Markdown
 desde la 0.7.0 el seguimiento de postulaciones (alta, estado, notas, resumen semanal) y
 desde la 0.8.0 los contratos de mantención (alta, estado, plan, horas), las métricas de
 la semana y la serie de MRR y desde la 0.9.0 la generación y descarga del CV y la carta
-(estado del redactor, versiones, generar con timeout de 2 minutos y bajar los PDF).
+(estado del redactor, versiones, generar con timeout de 2 minutos y bajar los PDF) y desde la
+0.10.0 las licitaciones y encargos freelance (bandeja, fuentes, detalle, recolectar y llevar al
+embudo).
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
 """
 
 from __future__ import annotations
@@ -289,6 +291,46 @@ class ClienteApi:
             r'filename="([^"]+)"', respuesta.headers.get("content-disposition", "")
         )
         return respuesta.content, propuesto.group(1) if propuesto else f"{tipo}.pdf"
+
+    async def listar_oportunidades_externas(
+        self,
+        min_puntaje: int = 0,
+        fuente: str | None = None,
+        incluir_descartadas: bool = False,
+        limite: int = 500,
+    ) -> list[dict[str, Any]]:
+        """Bandeja de licitaciones y encargos freelance (`/oportunidades-externas`)."""
+        params: dict[str, Any] = {
+            "min_puntaje": min_puntaje,
+            "incluir_descartadas": str(incluir_descartadas).lower(),
+            "limite": limite,
+        }
+        if fuente:
+            params["fuente"] = fuente
+        datos: list[dict[str, Any]] = await self._pedir(
+            "GET", "/oportunidades-externas", params=params
+        )
+        return datos
+
+    async def fuentes_oportunidades(self) -> list[dict[str, Any]]:
+        datos: list[dict[str, Any]] = await self._pedir("GET", "/oportunidades-externas/fuentes")
+        return datos
+
+    async def obtener_oportunidad_externa(self, clave: str) -> dict[str, Any]:
+        datos: dict[str, Any] = await self._pedir("GET", f"/oportunidades-externas/{clave}")
+        return datos
+
+    async def recolectar_oportunidades(self) -> dict[str, Any]:
+        """Recolecta licitaciones y encargos; con varias peticiones pausadas puede tardar."""
+        datos: dict[str, Any] = await self._pedir(
+            "POST", "/recolecciones/oportunidades", timeout=TIMEOUT_RECOLECCION_SEGUNDOS
+        )
+        return datos
+
+    async def llevar_al_embudo(self, clave: str) -> dict[str, Any]:
+        """Crea prospecto y oportunidad «identificado»; no contacta a nadie (ADR 0003)."""
+        datos: dict[str, Any] = await self._pedir("POST", f"/oportunidades-externas/{clave}/embudo")
+        return datos
 
     async def estado(self) -> dict[str, Any]:
         """Versión de la API (`/health`) y si su base responde (`/ready`), sin lanzar."""

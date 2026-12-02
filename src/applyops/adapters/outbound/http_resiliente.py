@@ -11,14 +11,18 @@ Lo comparten todos los adaptadores de fuentes. Reglas:
 - **Tope de intentos**: al agotarlos se lanza `FuenteNoDisponibleError` y la
   recolección degrada esa fuente.
 - **`dormir` inyectable**: los tests verifican el backoff sin esperar de verdad.
+- **Credenciales fuera de los logs** (0.10.0, ticket de Mercado Público en la query): lo único
+  que se loguea de una URL pasa por `redactar_url()`, y los loggers `httpx`/`httpcore`, que
+  escriben la URL completa, se silencian a WARNING al importar este módulo.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-11-25
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
 """
 
 from __future__ import annotations
 
 import logging
 import random
+import re
 import time
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
@@ -41,6 +45,29 @@ BACKOFF_MAXIMO_SEGUNDOS = 10.0
 LIMITE_DE_TASA = 429
 # Tope a lo que una fuente puede pedirnos esperar con Retry-After dentro de un ciclo.
 RETRY_AFTER_MAXIMO_SEGUNDOS = 60.0
+
+
+# httpx escribe la URL COMPLETA de cada petición en INFO («HTTP Request: GET …?ticket=…») y httpcore
+# en DEBUG: con un ticket en la query, ese log filtraría el secreto. Se silencian acá, en el módulo
+# que todos los adaptadores importan, y no solo en `configurar_logs`, para que valga en tests y
+# en cualquier punto de entrada.
+for _nombre in ("httpx", "httpcore"):
+    logging.getLogger(_nombre).setLevel(logging.WARNING)
+
+# Parámetros de la query que llevan credenciales: su valor nunca debe quedar en un log.
+_PARAMETROS_SECRETOS = ("ticket", "api_key", "apikey", "token", "key")
+_PATRON_SECRETO = re.compile(
+    rf"(?i)([?&](?:{'|'.join(_PARAMETROS_SECRETOS)})=)[^&#\s]*",
+)
+SECRETO_REDACTADO = "***"
+
+
+def redactar_url(url: str) -> str:
+    """La URL con el valor de los parámetros secretos (`ticket`, `api_key`…) reemplazado por `***`.
+
+    Pura. Es lo único que se debe loguear de una URL que puede llevar credenciales.
+    """
+    return _PATRON_SECRETO.sub(rf"\1{SECRETO_REDACTADO}", url)
 
 
 def es_transitorio(estado: int) -> bool:
@@ -95,6 +122,8 @@ class ClienteHttpResiliente:
     def get_json(self, url: str, params: Mapping[str, str | int] | None = None) -> Any:
         """Devuelve el JSON decodificado o lanza `FuenteNoDisponibleError`."""
         ultimo_motivo = "sin intentos"
+        # La única forma de URL que se loguea: sin el valor de ticket, api_key ni similares.
+        url_segura = redactar_url(str(self._cliente.build_request("GET", url, params=params).url))
         for intento in range(1, self._intentos + 1):
             pedido: float | None = None
             try:
@@ -121,6 +150,7 @@ class ClienteHttpResiliente:
                     "Fallo transitorio, se reintenta",
                     extra={
                         "fuente": self._fuente,
+                        "url": url_segura,
                         "intento": intento,
                         "motivo": ultimo_motivo,
                         "espera_s": round(espera, 2),

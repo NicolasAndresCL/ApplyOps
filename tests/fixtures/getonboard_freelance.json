@@ -1,0 +1,408 @@
+{
+ "data": [
+  {
+   "id": "junior-salesforce-developer-crest-it-resources-llc-remote",
+   "type": "job",
+   "attributes": {
+    "title": "Junior Salesforce Developer",
+    "description_headline": "",
+    "description": "<p>We’re looking for a smart, creative developer with diverse experience and <strong>2–5 years of Salesforce development experience</strong>.</p><p>You should have a strong software engineering background and a solid understanding of <strong>object-oriented software principles</strong>. We’ll look for the ability to own complex tasks, learn quickly, and apply engineering fundamentals to Salesforce development.</p><p>Key expectations include:</p><ul><li>Practical experience with Apex development ",
+    "projects": "At Crest IT Resources LLC, we help mid-market and enterprise companies scale their technology teams quickly by providing pre-vetted, interview-ready engineers. For this role, we’ll support a client team that relies on Salesforce to drive business workflows and integrations. You’ll contribute to advanced Salesforce development tasks—designing and implementing solutions, building and tuning automation with Flows, and creating Lightning components that enhance user experiences. You’ll also work on ",
+    "functions_headline": "",
+    "functions": "<p>You will handle advanced Salesforce development tasks, including:</p><ul><li>Designing Salesforce solutions end to end.</li><li>Interfacing with services using <strong>Platform Events</strong> and <strong>REST</strong> architecture.</li><li>Writing and maintaining <strong>Apex classes</strong>.</li><li>Optimizing <strong>Flows</strong> for performance and usability.</li><li>Implementing <strong>Lightning components</strong>.</li><li>Providing expert-level support to keep Salesforce features r",
+    "benefits_headline": "",
+    "benefits": "<p>We will tailor the work setup to the client needs within <strong>Colombia</strong> or <strong>Chile</strong> localization. If you’re an SAP FICO professional who enjoys ownership, continuous improvement, and supporting finance operations, we’d like to meet you.</p>",
+    "desirable_headline": "",
+    "desirable": "<p>It would be a plus if you have:</p><ul><li>Experience designing scalable Salesforce architectures and integration patterns.</li><li>A track record of delivering improvements through continuous optimization of Flows and Apex.</li><li>Comfort collaborating across stakeholders to translate business needs into technical solutions.</li><li>Strong debugging skills and the ability to improve reliability through proactive support.</li></ul>",
+    "remote": true,
+    "remote_modality": "remote_local",
+    "remote_zone": null,
+    "countries": [
+     "Remote"
+    ],
+    "lang": "en",
+    "category_name": "Programming",
+    "min_salary": null,
+    "max_salary": null,
+    "published_at": 1796223216,
+    "location_regions": {
+     "data": []
+    },
+    "location_tenants": {
+     "data": [
+      {
+       "id": 12,
+       "type": "location_tenant"
+      }
+     ]
+    },
+    "location_cities": {
+     "data": []
+    },
+    "modality": {
+     "data": {
+      "id": 3,
+      "type": "modality"
+     }
+    },
+    "seniority": {
+     "data": {
+      "id": 3,
+      "type": "seniority"
+     }
+    },
+    "company": {
+     "data": {
+      "id": "crest-it-resources-llc",
+      "type": "company",
+      "attributes": {
+       "name": "Crest IT Resources LLC",
+       "description": "Crest IT Resources LLC is a US-based IT consulting and staff augmentation firm headquartered in Plano, Texas. We help mid-market and enterprise companies scale their technology teams quickly with pre-vetted, interview-ready engineers. ",
+       "long_description": "<p>Our core services include IT consulting, staff augmentation, and managed IT support across industries like healthcare, finance, retail, and SaaS. Whether you need a single .NET developer or an entire DevOps team, we match the right talent to your stack, timeline, and budget.<br>What sets us apart: every consultant goes through a rigorous vetting process before being presented. Our clients get timezone-aligned, US-based delivery with enterprise-ready contracts — no long hiring cycles, no risk.",
+       "projects": null,
+       "benefits": "<p>We will tailor the work setup to the client needs within Colombia or Chile localization. If you’re an SAP FICO professional who enjoys ownership, continuous improvement, and supporting finance operations, we’d like to meet you.</p>",
+       "web": "https://www.crestitresources.com",
+       "twitter": "",
+       "github": "",
+       "facebook": "",
+       "angellist": null,
+       "country": "US",
+       "response_time_in_days": {
+        "min": 4,
+        "max": 14
+       },
+       "logo": "https://getonbrd-prod.s3.amazonaws.com/uploads/users/logo/19314/crest-it-icon-200x200.png"
+      }
+     }
+    }
+   },
+   "links": {
+    "public_url": "https://www.getonbrd.com/jobs/junior-salesforce-developer-crest-it-resources-llc-remote"
+   }
+  },
+  {
+   "id": "devops-a-demanda-hibrido-lisit-santiago",
+   "type": "job",
+   "attributes": {
+    "title": "DevOps (a Demanda, Híbrido)",
+    "description_headline": "Descripción",
+    "description": "<p>Buscamos un perfil DevOps para incorporarse <strong>a demanda</strong> con esquema <strong>híbrido</strong>, con presencia en cliente en <strong>Santiago de Chile</strong> durante <strong>1 mes inicialmente</strong>. En Lisit trabajamos con foco en automatización, optimización y mejora continua, y por eso buscamos a alguien que contribuya a crear procesos ágiles, confiables y escalables, reduciendo tiempos de espera y aumentando la visibilidad del estado de los sistemas.</p><p>Valoramos exper",
+    "projects": "En Lisit creamos, desarrollamos e implementamos servicios de software enfocados en automatización y optimización, manteniendo siempre el foco en innovación y pasión por los desafíos. Impulsamos la eficacia operativa de nuestros clientes mediante acompañamiento consultivo e implementación de prácticas y herramientas que habilitan transformaciones exitosas. En este rol, acompañaremos al equipo del cliente en Santiago de Chile durante el primer mes (inicialmente), y luego trabajaremos con un esquem",
+    "functions_headline": "Funciones",
+    "functions": "<ul><li>Automatizar y optimizar el ciclo de vida de software (CI/CD) para mejorar tiempos de entrega y calidad.</li><li>Administrar y evolucionar infraestructura y despliegues de aplicaciones en entornos cloud y/o on-prem según la necesidad del cliente.</li><li>Construir y mantener pipelines confiables, observables y reproducibles (build, test, release y deploy).</li><li>Gestionar la configuración y el estado de la infraestructura mediante prácticas de IaC, asegurando consistencia entre entornos",
+    "benefits_headline": "Beneficios",
+    "benefits": "<p>Trabajamos bajo un esquema <strong>100% remoto</strong> como política general, con la excepción de <strong>presencia en cliente en Santiago de Chile durante el primer mes inicialmente</strong>. Esto permite iniciar con alineación directa, y luego mantener continuidad del trabajo desde remoto, favoreciendo flexibilidad y eficiencia.</p><p>El formato de <strong>trabajo a demanda</strong> se adapta a las necesidades del proyecto, manteniendo coordinación cercana con el cliente y el equipo.</p>",
+    "desirable_headline": "Deseable",
+    "desirable": "<ul><li>Experiencia con orquestación de contenedores (por ejemplo, Kubernetes) y prácticas asociadas de despliegue y operación.</li><li>Conocimiento de herramientas de monitoreo y tracing (por ejemplo, Prometheus/Grafana o equivalentes) para mejorar visibilidad end-to-end.</li><li>Experiencia en gestión de secretos y seguridad en pipelines (por ejemplo, Vault/KMS u otras prácticas equivalentes).</li><li>Automatización adicional: pruebas automatizadas, validaciones previas a deploy y políticas de",
+    "remote": false,
+    "remote_modality": "hybrid",
+    "remote_zone": null,
+    "countries": [
+     "Chile"
+    ],
+    "lang": "lang_not_specified",
+    "category_name": "SysAdmin / DevOps / QA",
+    "min_salary": null,
+    "max_salary": null,
+    "published_at": 1795210297,
+    "location_regions": {
+     "data": []
+    },
+    "location_tenants": {
+     "data": []
+    },
+    "location_cities": {
+     "data": [
+      {
+       "id": 1,
+       "type": "location_city"
+      }
+     ]
+    },
+    "modality": {
+     "data": {
+      "id": 3,
+      "type": "modality"
+     }
+    },
+    "seniority": {
+     "data": {
+      "id": 3,
+      "type": "seniority"
+     }
+    },
+    "company": {
+     "data": {
+      "id": "lisit",
+      "type": "company",
+      "attributes": {
+       "name": "Lisit",
+       "description": "Creamos, desarrollamos e implementamos servicios de software capaces de proporcionar herramientas de automatización y optimización requeridos manteniendo constante el foco de innovación y pasión por los desafíos.",
+       "long_description": "<div> Promovemos la eficacia en la operatividad de nuestros clientes por medio de un acompañamiento consultivos que incorpora diferentes herramientas y prácticas, posibilitando el logro exitoso de sus objetivos de transformación a partir de una estrategia integral de acompañamiento e implementación. </div>",
+       "projects": "<div>En Lisit diseñamos, desarrollamos e implementamos servicios de software orientados a la automatización y la optimización de procesos. Nuestro objetivo es ofrecer herramientas que permitan a los clientes transformar su operativa con un enfoque constante en innovación y pasión por los desafíos. El equipo promueve la eficacia operativa mediante un acompañamiento consultivo que integra herramientas y prácticas diversas para lograr sus objetivos, a través de una estrategia integral de soporte e ",
+       "benefits": "<p>100% remoto</p>",
+       "web": "https://www.lisit.cl/",
+       "twitter": "",
+       "github": "",
+       "facebook": "",
+       "angellist": "",
+       "country": "CL",
+       "response_time_in_days": {
+        "min": 14,
+        "max": 30
+       },
+       "logo": "https://getonbrd-prod.s3.amazonaws.com/uploads/users/logo/8900/12_logo_morado_blanco_cuadrado.png"
+      }
+     }
+    }
+   },
+   "links": {
+    "public_url": "https://www.getonbrd.com/jobs/devops-a-demanda-hibrido-lisit-santiago"
+   }
+  },
+  {
+   "id": "sap-basis-engineer-crest-it-resources-llc-remote",
+   "type": "job",
+   "attributes": {
+    "title": "SAP Basis Administrator",
+    "description_headline": "Qualifications and Requirements",
+    "description": "<ul><li>Bachelor's or Master's Degree in the field of Computer Science, Information Systems, or Computer Engineering</li><li>More than 7 years of SAP Basis experience with both ABAP and Java stack systems</li><li>Experience with the following is a must: SAP ECC 6.0, SAP SRM, SAP MDG, SAP GRC, SAP SCM, Fiori</li><li>Good understanding of SAP Cloud Architecture, HCI Middleware setup and SuccessFactors integration with on-premise SAP environments.</li><li>Operating SAP systems on HANA/DB2/SQL Serve",
+    "projects": "<p> Excellent communication, verbal, and written skills<br>• Demonstrate ability to work well within a team, collaborate with various people and organizations to develop win/win results.<br>• High level of proficiency and understanding of information technology and the linkage between business processes, people, and systems.<br>Other skills and abilities<br>• Ability to work in global distributed setting without supervision<br>• Self-driven, Proactive, Smart Thinking</p>",
+    "functions_headline": "Key responsibilities",
+    "functions": "<ul><li>Installation and administration of ABAP &amp; Java based systems</li><li>Perform system upgrades, refreshes, client copies including day to day Basis related activities</li><li>Support migration of SAP systems across Datacenters; Cloud migration in a IAAS setup</li><li>Monitoring of SAP systems and Performance Health Check-Up</li><li>Work with Project and Support teams in conjunction</li><li>Work with DBA and Security team to support Infrastructure group</li><li>Able to support Transport",
+    "benefits_headline": "",
+    "benefits": "",
+    "desirable_headline": "Qualifications and Requirements",
+    "desirable": "<ul><li>Experience with the following is a must: SAP ECC 6.0, SAP SRM, SAP MDG, SAP GRC, SAP SCM, Fiori</li><li>Experience with large scale homogenous/heterogenous SAP migrations, Large Cloud migration projects is desired.</li><li>In addition, experience with at least two of the following is a plus: PO, SAP ME/MII, OpenText Suite of products, SAP GTS, Solution Manager 7.2, Cloud solutions including SAP Ariba, SuccessFactors, BTP, &amp; C4C.</li><li>At least one full life cycle implementation is ",
+    "remote": true,
+    "remote_modality": "remote_local",
+    "remote_zone": null,
+    "countries": [
+     "Remote"
+    ],
+    "lang": "en",
+    "category_name": "SysAdmin / DevOps / QA",
+    "min_salary": null,
+    "max_salary": null,
+    "published_at": 1793990356,
+    "location_regions": {
+     "data": []
+    },
+    "location_tenants": {
+     "data": [
+      {
+       "id": 7,
+       "type": "location_tenant"
+      },
+      {
+       "id": 6,
+       "type": "location_tenant"
+      }
+     ]
+    },
+    "location_cities": {
+     "data": []
+    },
+    "modality": {
+     "data": {
+      "id": 3,
+      "type": "modality"
+     }
+    },
+    "seniority": {
+     "data": {
+      "id": 5,
+      "type": "seniority"
+     }
+    },
+    "company": {
+     "data": {
+      "id": "crest-it-resources-llc",
+      "type": "company",
+      "attributes": {
+       "name": "Crest IT Resources LLC",
+       "description": "Crest IT Resources LLC is a US-based IT consulting and staff augmentation firm headquartered in Plano, Texas. We help mid-market and enterprise companies scale their technology teams quickly with pre-vetted, interview-ready engineers. ",
+       "long_description": "<p>Our core services include IT consulting, staff augmentation, and managed IT support across industries like healthcare, finance, retail, and SaaS. Whether you need a single .NET developer or an entire DevOps team, we match the right talent to your stack, timeline, and budget.<br>What sets us apart: every consultant goes through a rigorous vetting process before being presented. Our clients get timezone-aligned, US-based delivery with enterprise-ready contracts — no long hiring cycles, no risk.",
+       "projects": null,
+       "benefits": "<p>We will tailor the work setup to the client needs within Colombia or Chile localization. If you’re an SAP FICO professional who enjoys ownership, continuous improvement, and supporting finance operations, we’d like to meet you.</p>",
+       "web": "https://www.crestitresources.com",
+       "twitter": "",
+       "github": "",
+       "facebook": "",
+       "angellist": null,
+       "country": "US",
+       "response_time_in_days": {
+        "min": 4,
+        "max": 14
+       },
+       "logo": "https://getonbrd-prod.s3.amazonaws.com/uploads/users/logo/19314/crest-it-icon-200x200.png"
+      }
+     }
+    }
+   },
+   "links": {
+    "public_url": "https://www.getonbrd.com/jobs/sap-basis-engineer-crest-it-resources-llc-remote"
+   }
+  },
+  {
+   "id": "desarrollador-a-ios-senior-bc-tecnologia-santiago",
+   "type": "job",
+   "attributes": {
+    "title": "Desarrollador(a) iOS Senior",
+    "description_headline": "🛠️ Requisitos",
+    "description": "<ul><li>3+ años de experiencia en desarrollo iOS nativo con Swift.</li><li>Experiencia sólida desarrollando aplicaciones con SwiftUI.</li><li>Conocimientos de MVVM, Clean Architecture y patrones de diseño.</li><li>Experiencia en testing automatizado.</li><li>Manejo de Git y procesos CI/CD.</li><li>Experiencia trabajando con arquitecturas complejas y código modular.</li><li>Capacidad para trabajar colaborativamente en equipos ágiles.</li><li>Orientación a la calidad, buenas prácticas y mejora con",
+    "projects": "<div>Buscamos un(a) Desarrollador(a) iOS Senior para integrarse a un equipo de tecnología y participar en el desarrollo y evolución de aplicaciones móviles modernas, utilizando Swift y SwiftUI.</div><div>El desafío contempla trabajar con arquitecturas escalables y código modular, asegurando altos estándares de calidad, buenas prácticas de desarrollo y una excelente experiencia de usuario.</div>",
+    "functions_headline": "💻 Principales responsabilidades",
+    "functions": "<ul><li>Desarrollar y mantener nuevas funcionalidades utilizando Swift y SwiftUI.</li><li>Diseñar y mantener soluciones bajo Clean Architecture, MVVM y Coordinator Pattern.</li><li>Integrar APIs, servicios y componentes modulares.</li><li>Trabajar en conjunto con el Design System, asegurando consistencia visual y funcional.</li><li>Implementar y mantener Unit Tests y UI Tests.</li><li>Incorporar funcionalidades de Analytics, Tracking y Localización.</li><li>Participar activamente en Code Reviews",
+    "benefits_headline": "",
+    "benefits": "<div>Si te interesa este desafío y cumples con los requisitos, ¡queremos conocerte!</div>",
+    "desirable_headline": "⭐ Será un plus",
+    "desirable": "<ul><li>Experiencia avanzada con Swift Package Manager (SPM).</li><li>Experiencia utilizando Coordinator Pattern.</li><li>Experiencia en aplicaciones de alto tráfico, e-commerce o plataformas digitales de gran escala.</li><li>Conocimientos de Analytics, Tracking y Localización.</li><li>Experiencia participando en decisiones y mejoras de arquitectura.</li><li>Interés por la documentación, calidad de código y mejora continua. 🤝</li></ul>",
+    "remote": false,
+    "remote_modality": "hybrid",
+    "remote_zone": null,
+    "countries": [
+     "Chile"
+    ],
+    "lang": "lang_not_specified",
+    "category_name": "Mobile Development",
+    "min_salary": null,
+    "max_salary": null,
+    "published_at": 1787583641,
+    "location_regions": {
+     "data": []
+    },
+    "location_tenants": {
+     "data": []
+    },
+    "location_cities": {
+     "data": [
+      {
+       "id": 1,
+       "type": "location_city"
+      }
+     ]
+    },
+    "modality": {
+     "data": {
+      "id": 3,
+      "type": "modality"
+     }
+    },
+    "seniority": {
+     "data": {
+      "id": 4,
+      "type": "seniority"
+     }
+    },
+    "company": {
+     "data": {
+      "id": "bctecnologia",
+      "type": "company",
+      "attributes": {
+       "name": "BC Tecnología",
+       "description": "Somos una consultora de TI con personal experto en diferentes áreas de tecnología.",
+       "long_description": "<p>Somos una consultora de Servicios IT. Administramos portafolio, desarrollamos proyectos, realizamos outsourcing y selección de profesionales.</p><p>Creamos equipos de trabajos ágiles para áreas de Infraestructura Tecnología, Desarrollo de Software y Unidades de Negocio, en clientes de servicios financieros, seguros, retail y gobierno.</p><p>Desde hace 6 años diseñamos soluciones acorde a las necesidades de nuestros clientes. Nuestras principales áreas de negocio son:</p><p>- Consultoría y dis",
+       "projects": "<div>En BC Tecnología gestionamos portafolios, desarrollamos proyectos y ofrecemos servicios de outsourcing y selección de profesionales para clientes de sectores como servicios financieros, seguros, retail y gobierno. Participarás en iniciativas estratégicas de transformación digital para LATAM Airlines, una organización líder en la industria aeronáutica, en un entorno que combina trabajo remoto con presencia ocasional en oficina. Serás parte de la Gerencia de Arquitectura, colaborando en la de",
+       "benefits": "<div>En BC Tecnología promovemos un ambiente de trabajo colaborativo que valora el compromiso y el aprendizaje constante. Nuestra cultura se orienta al crecimiento profesional a través de la integración y el intercambio de conocimientos entre equipos.</div><div>La modalidad híbrida que ofrecemos, ubicada en Las Condes, permite combinar la flexibilidad del trabajo remoto con la colaboración presencial, facilitando un mejor equilibrio y dinamismo laboral.</div><div>Participarás en proyectos innova",
+       "web": "http://www.bctecnologia.com",
+       "twitter": "",
+       "github": "",
+       "facebook": "",
+       "angellist": "",
+       "country": "CL",
+       "response_time_in_days": {
+        "min": 5,
+        "max": 19
+       },
+       "logo": "https://getonbrd-prod.s3.amazonaws.com/uploads/users/logo/9458/Copia_de_logo.png"
+      }
+     }
+    }
+   },
+   "links": {
+    "public_url": "https://www.getonbrd.com/jobs/desarrollador-a-ios-senior-bc-tecnologia-santiago"
+   }
+  },
+  {
+   "id": "desarrollador-semi-senior-vue-y-c-net-alluxi-remote-d2a3",
+   "type": "job",
+   "attributes": {
+    "title": "Desarrollador Semi Senior Vue y C# (.NET)",
+    "description_headline": "Requisitos y perfil deseado",
+    "description": "<ul><li>4+ años de experiencia como desarrollador full-stack.</li><li>Experiencia real en producción con Vue 3 (Composition API, Pinia, TypeScript).</li><li>Experiencia real en backend con C# y .NET (.NET 6+; .NET Framework es un plus).</li><li>SQL Server: consultas, stored procedures y Entity Framework.</li><li>Git con flujo de pull requests y code review.</li><li><strong>Inglés conversacional B2 o superior (indispensable)</strong>: participarás en reuniones diarias y demos en inglés. La entrev",
+    "projects": "<p>En Alluxi creamos productos digitales atractivos, performantes y seguros. Buscamos Desarrolladores Full-Stack Semi Senior para sumarse a uno de nuestros equipos de producto, construyendo y evolucionando una plataforma web de largo plazo.</p><p>Trabajarás con un stack 100% Microsoft: Vue 3 en el frontend, C#/.NET en el backend, SQL Server, Azure DevOps y GitHub, en sprints de 2 semanas con refinamientos, planeaciones, code reviews y demos. La comunicación del equipo es en inglés, por lo que bu",
+    "functions_headline": "Funciones principales del rol",
+    "functions": "<ul><li>Desarrollar nuevas funcionalidades full-stack con Vue 3 (Composition API, TypeScript) y C#/.NET.</li><li>Construir y mantener APIs REST y lógica de negocio en .NET con SQL Server y Entity Framework.</li><li>Mantener y modernizar código existente (componentes Vue y .NET Framework).</li><li>Estimar historias de usuario y participar en refinamientos, sprint planning, dailies, reviews y demos en inglés.</li><li>Hacer code reviews, escribir pruebas unitarias y colaborar con QA para entregar r",
+    "benefits_headline": "Beneficios y entorno",
+    "benefits": "<ul><li>Prestaciones de ley y seguro de gastos médicos mayores.</li><li>Horario: lunes a viernes de 9:00 a 6:00 pm (CST).</li><li>Trabajo 100% remoto.</li><li>Beer Friday (salida 5:00 pm).</li><li>Excelente ambiente laboral.</li><li>Oportunidad de crecimiento.</li><li>Seguridad laboral.</li><li>Capacitación constante.</li><li>Apoyo para clases de inglés y certificaciones.</li></ul>",
+    "desirable_headline": "Requisitos deseables",
+    "desirable": "<ul><li>Azure (App Services, Azure AD, Functions, Logic Apps) y Azure DevOps Pipelines.</li><li>Pruebas automatizadas (xUnit, Vitest, Cypress o Playwright).</li><li>Experiencia modernizando sistemas legados.</li><li>Experiencia trabajando en equipos remotos e internacionales.</li></ul>",
+    "remote": true,
+    "remote_modality": "fully_remote",
+    "remote_zone": null,
+    "countries": [
+     "Remote"
+    ],
+    "lang": "lang_not_specified",
+    "category_name": "Programming",
+    "min_salary": 1500,
+    "max_salary": 2500,
+    "published_at": 1796053870,
+    "location_regions": {
+     "data": []
+    },
+    "location_tenants": {
+     "data": []
+    },
+    "location_cities": {
+     "data": []
+    },
+    "modality": {
+     "data": {
+      "id": 1,
+      "type": "modality"
+     }
+    },
+    "seniority": {
+     "data": {
+      "id": 3,
+      "type": "seniority"
+     }
+    },
+    "company": {
+     "data": {
+      "id": "alluxi",
+      "type": "company",
+      "attributes": {
+       "name": "Alluxi",
+       "description": "Our mission is simple — to build stunning, performant, and safe digital products for people.\n",
+       "long_description": "",
+       "projects": "<p>Alluxi busca un Arquitecto de Soluciones Senior con visión técnica y capacidad de ejecución para liderar varios proyectos simultáneamente, principalmente orientados a clientes enterprise en USA y México. El rol combina el diseño de arquitecturas sólidas con el desarrollo hands-on cuando la situación lo requiere. El candidato trabajará de forma estrecha con el CEO en propuestas técnicas complejas y será la escalación técnica para los tech leads distribuidos entre México y Argentina. Se trabaja",
+       "benefits": "<ul><li>Prestaciones de Ley</li><li>Lunes a Viernes de 9:00 a 6:00pm (CST)</li><li>Beer Friday (Salida 5:00pm)</li><li>Excelente ambiente laboral</li><li>Oportunidad de crecimiento</li><li>Seguridad laboral</li><li>Capacitación Constante.</li><li>Apoyo para certificaciones.</li></ul>",
+       "web": "https://alluxi.com",
+       "twitter": "",
+       "github": "alluximx",
+       "facebook": "alluxi",
+       "angellist": "",
+       "country": "MX",
+       "response_time_in_days": {
+        "min": 10,
+        "max": 26
+       },
+       "logo": "https://getonbrd-prod.s3.amazonaws.com/uploads/users/logo/9562/Untitled_design__7_.png"
+      }
+     }
+    }
+   },
+   "links": {
+    "public_url": "https://www.getonbrd.com/jobs/desarrollador-semi-senior-vue-y-c-net-alluxi-remote-d2a3"
+   }
+  }
+ ],
+ "meta": {
+  "page": 1,
+  "per_page": 50,
+  "total_pages": 1
+ }
+}

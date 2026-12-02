@@ -1,0 +1,5 @@
+{
+  "_nota": "Texto del error observado en vivo el 2026-12-02 al llamar SIN ticket (HTTP 200).",
+  "Codigo": 10500,
+  "Mensaje": "Lo sentimos. Hemos detectado que existen peticiones simultáneas."
+}

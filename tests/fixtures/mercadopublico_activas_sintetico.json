@@ -1,0 +1,44 @@
+{
+  "_nota": "SINTETICO: armado a mano con el diccionario de datos oficial de ChileCompra (api.mercadopublico.cl). Reemplazar por una respuesta real cuando llegue el ticket (MERCADOPUBLICO_TICKET).",
+  "Cantidad": 6,
+  "FechaCreacion": "2026-12-02T10:15:00.000",
+  "Version": "v1",
+  "Listado": [
+    {
+      "CodigoExterno": "5001-10-LE26",
+      "Nombre": "Desarrollo de sistema web para gestión documental",
+      "CodigoEstado": 5,
+      "FechaCierre": "2026-12-18T15:00:00"
+    },
+    {
+      "CodigoExterno": "5002-11-L126",
+      "Nombre": "Desarrollo de aplicación móvil para fiscalización en terreno",
+      "CodigoEstado": 5,
+      "FechaCierre": "2026-12-14T12:00:00"
+    },
+    {
+      "CodigoExterno": "5003-12-LE26",
+      "Nombre": "Construcción de obras de mejoramiento de plaza",
+      "CodigoEstado": 5,
+      "FechaCierre": "2026-12-20T15:00:00"
+    },
+    {
+      "CodigoExterno": "5004-13-LP26",
+      "Nombre": "Servicio de aseo y mantención de dependencias",
+      "CodigoEstado": 5,
+      "FechaCierre": "2026-12-22T15:00:00"
+    },
+    {
+      "CodigoExterno": "5005-14-LE26",
+      "Nombre": "Adquisición de mobiliario para oficinas",
+      "CodigoEstado": 5,
+      "FechaCierre": "2026-12-16T15:00:00"
+    },
+    {
+      "CodigoExterno": "5006-15-LE26",
+      "Nombre": "Mantención de sistemas de información institucional",
+      "CodigoEstado": 5,
+      "FechaCierre": "2026-12-30T17:00:00"
+    }
+  ]
+}

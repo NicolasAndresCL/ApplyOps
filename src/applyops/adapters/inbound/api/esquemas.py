@@ -10,9 +10,10 @@ cotizador (catálogo, selección y cotización explicada) y desde la 0.7.0 el de
 seguimiento de postulaciones (estado, siguientes, seguimiento y resumen semanal) y desde la
 0.8.0 el de los contratos de mantención (estado, plan, historial, horas) y las métricas y desde
 la 0.9.0 el del CV y la carta adaptados (versión generada con su contenido, sin los bytes de los
-PDF, y estado del redactor).
+PDF, y estado del redactor) y desde la 0.10.0 el de las oportunidades externas (bandeja, detalle con
+desglose, fuentes, resumen de la recolección y los ids que deja «Llevar al embudo»).
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
 """
 
 from __future__ import annotations
@@ -29,6 +30,12 @@ from applyops.application.recolectar import ResumenRecoleccion
 from applyops.application.registrar_manual import DatosOfertaManual
 from applyops.application.servicios.contratos import ContratoConResumen
 from applyops.application.servicios.embudo import DatosProspecto, OportunidadConProspecto
+from applyops.application.servicios.oportunidades_externas import (
+    EstadoFuenteOportunidades,
+    OportunidadConPlazo,
+    ResultadoFuenteOportunidades,
+    ResumenRecoleccionOportunidades,
+)
 from applyops.domain.cv import DocumentoGenerado
 from applyops.domain.oferta import Modalidad, Seniority
 from applyops.domain.postulaciones import EstadoPostulacion, ResumenSemanal
@@ -786,6 +793,136 @@ class PuntoMrrSalida(BaseModel):
     @classmethod
     def desde(cls, p: PuntoMrr) -> PuntoMrrSalida:
         return cls(mes=p.mes, mrr_usd=p.mrr_usd)
+
+
+class OportunidadExternaResumenSalida(BaseModel):
+    """Fila de la bandeja «Licitaciones»: lo necesario para decidir si abrir la oportunidad.
+
+    `monto` va tal cual lo publicó la fuente, en su `moneda` (CLP, CLF = UF, USD…), sin convertir.
+    `dias_al_cierre` lo calcula el servidor (None sin fecha de cierre; negativo si ya pasó).
+    """
+
+    clave: str
+    fuente: str
+    titulo: str
+    comprador: str
+    region: str | None
+    tipo: str | None
+    monto: float | None
+    moneda: str | None
+    publicada_en: datetime | None
+    cierra_en: datetime | None
+    dias_al_cierre: int | None
+    url: str
+    puntaje: int
+    descarte: str | None
+    vista_por_primera_vez: datetime
+    vista_por_ultima_vez: datetime
+    vencida: bool
+    oportunidad_embudo_id: str | None
+
+    @classmethod
+    def desde(cls, x: OportunidadConPlazo) -> OportunidadExternaResumenSalida:
+        p = x.puntuada
+        o = p.oportunidad
+        return cls(
+            clave=o.clave,
+            fuente=o.fuente,
+            titulo=o.titulo,
+            comprador=o.comprador,
+            region=o.region,
+            tipo=o.tipo,
+            monto=o.monto,
+            moneda=o.moneda,
+            publicada_en=o.publicada_en,
+            cierra_en=o.cierra_en,
+            dias_al_cierre=x.dias_al_cierre,
+            url=o.url,
+            puntaje=p.puntaje.total,
+            descarte=p.puntaje.descarte,
+            vista_por_primera_vez=p.vista_por_primera_vez,
+            vista_por_ultima_vez=p.vista_por_ultima_vez,
+            vencida=p.vencida,
+            oportunidad_embudo_id=p.oportunidad_embudo_id,
+        )
+
+
+class OportunidadExternaDetalleSalida(OportunidadExternaResumenSalida):
+    """Detalle: suma la unidad compradora, la descripción y el desglose del puntaje."""
+
+    unidad: str | None
+    descripcion: str
+    componentes: list[ComponenteSalida]
+
+    @classmethod
+    def desde(cls, x: OportunidadConPlazo) -> OportunidadExternaDetalleSalida:
+        base = OportunidadExternaResumenSalida.desde(x)
+        o = x.puntuada.oportunidad
+        return cls(
+            **base.model_dump(),
+            unidad=o.unidad,
+            descripcion=o.descripcion,
+            componentes=[ComponenteSalida(**asdict(c)) for c in x.puntuada.puntaje.componentes],
+        )
+
+
+class ResultadoFuenteOportunidadesSalida(BaseModel):
+    """Qué dejó una fuente en el ciclo. `estado`: ok, parcial, error o no_configurada."""
+
+    fuente: str
+    estado: str
+    encontradas: int
+    nuevas: int
+    actualizadas: int
+    vencidas: int
+    detalle: str
+
+    @classmethod
+    def desde(cls, r: ResultadoFuenteOportunidades) -> ResultadoFuenteOportunidadesSalida:
+        return cls(**asdict(r))
+
+
+class ResumenRecoleccionOportunidadesSalida(BaseModel):
+    inicio: datetime
+    fin: datetime
+    total_nuevas: int
+    resultados: list[ResultadoFuenteOportunidadesSalida]
+
+    @classmethod
+    def desde(cls, r: ResumenRecoleccionOportunidades) -> ResumenRecoleccionOportunidadesSalida:
+        return cls(
+            inicio=r.inicio,
+            fin=r.fin,
+            total_nuevas=r.total_nuevas,
+            resultados=[ResultadoFuenteOportunidadesSalida.desde(x) for x in r.resultados],
+        )
+
+
+class FuenteOportunidadesSalida(BaseModel):
+    """Una fuente de oportunidades: si está configurada y qué pasó la última vez que corrió."""
+
+    nombre: str
+    configurada: bool
+    ultima_recoleccion: ResultadoFuenteOportunidadesSalida | None
+    ultima_recoleccion_en: datetime | None
+
+    @classmethod
+    def desde(cls, e: EstadoFuenteOportunidades) -> FuenteOportunidadesSalida:
+        return cls(
+            nombre=e.nombre,
+            configurada=e.configurada,
+            ultima_recoleccion=(
+                ResultadoFuenteOportunidadesSalida.desde(e.ultima) if e.ultima else None
+            ),
+            ultima_recoleccion_en=e.ultima_en,
+        )
+
+
+class LlevadaAlEmbudoSalida(BaseModel):
+    """Los ids que quedaron en el embudo tras «Llevar al embudo»."""
+
+    prospecto_id: str
+    oportunidad_id: str
 
 
 class ErrorSalida(BaseModel):
