@@ -5,7 +5,9 @@ de uso funciona con estos fakes, funciona con cualquier adaptador que cumpla
 el mismo contrato. Desde la 0.5.0 incluye el repositorio del embudo comercial
 y un generador de ids secuenciales, desde la 0.6.0 el catálogo de ejemplo del cotizador
 desde la 0.7.0 el repositorio en memoria de las postulaciones y desde la 0.8.0 el de los
-contratos de mantención (con el mismo catálogo en el cotizador y en los contratos).
+contratos de mantención (con el mismo catálogo en el cotizador y en los contratos) y desde la
+0.9.0 el perfil de CV ficticio (`un_perfil_cv`), la fuente del perfil, el redactor y el
+generador de PDF falsos y el repositorio en memoria de los documentos.
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
 """
@@ -15,32 +17,58 @@ from __future__ import annotations
 import itertools
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
 from applyops.adapters.inbound.api.contenedor import Contenedor
 from applyops.adapters.outbound.catalogo_yaml import cargar_catalogo
 from applyops.application.consultar import ConsultarOfertas
+from applyops.application.documentos import GenerarDocumentos
 from applyops.application.postulaciones import SeguirPostulaciones
 from applyops.application.recolectar import RecolectarOfertas
 from applyops.application.registrar_manual import RegistrarOfertaManual
 from applyops.application.servicios.contratos import GestionarContratos
 from applyops.application.servicios.cotizador import Cotizador
 from applyops.application.servicios.embudo import GestionarEmbudo
+from applyops.domain.cv import (
+    ContenidoDocumentos,
+    ContextoRedaccion,
+    DocumentoGenerado,
+    Experiencia,
+    GrupoHabilidades,
+    Idioma,
+    Logro,
+    PerfilCv,
+    Persona,
+    Proyecto,
+    Redaccion,
+    TextoBilingue,
+    armar_contenido,
+    seleccionar,
+)
+from applyops.domain.cv_redaccion import redactar_con_plantilla
 from applyops.domain.errores import (
     ContratoNoEncontradoError,
+    DocumentoNoEncontradoError,
     FuenteNoDisponibleError,
     OfertaNoEncontradaError,
     OportunidadNoEncontradaError,
     PostulacionDuplicadaError,
     PostulacionNoEncontradaError,
     ProspectoNoEncontradoError,
+    RedaccionNoDisponibleError,
 )
 from applyops.domain.oferta import Modalidad, Oferta, Seniority
 from applyops.domain.perfil import PerfilBusqueda, Skill
 from applyops.domain.postulaciones import EstadoPostulacion, Postulacion
-from applyops.domain.puertos import FiltroOfertas, FuenteOfertas, ResultadoBusqueda
+from applyops.domain.puertos import (
+    FiltroOfertas,
+    FuenteOfertas,
+    FuentePerfilCv,
+    RedactorCv,
+    ResultadoBusqueda,
+)
 from applyops.domain.scoring import OfertaPuntuada, Puntaje
 from applyops.domain.servicios.contratos import Contrato, EstadoContrato
 from applyops.domain.servicios.cotizacion import Catalogo
@@ -119,11 +147,22 @@ def contenedor_de_prueba(
     repo_embudo: RepoEmbudoEnMemoria | None = None,
     repo_postulaciones: RepoPostulacionesEnMemoria | None = None,
     repo_contratos: RepoContratosEnMemoria | None = None,
+    fuente_perfil_cv: FuentePerfilCv | None = None,
+    redactor: RedactorCv | None = None,
+    repo_documentos: RepoDocumentosEnMemoria | None = None,
 ) -> Contenedor:
-    """Contenedor completo de la API sobre fakes; el reloj queda fijo en `AHORA`."""
+    """Contenedor completo de la API sobre fakes; el reloj queda fijo en `AHORA`.
+
+    El CV y la carta usan un perfil ficticio (`un_perfil_cv()`), sin redactor Claude por
+    defecto y un generador de PDF falso: los PDF reales se prueban en `test_pdf_fpdf.py`.
+    """
     perfil = perfil or un_perfil()
     embudo = repo_embudo if repo_embudo is not None else RepoEmbudoEnMemoria()
     contratos = repo_contratos if repo_contratos is not None else RepoContratosEnMemoria()
+    postulaciones = (
+        repo_postulaciones if repo_postulaciones is not None else RepoPostulacionesEnMemoria()
+    )
+    documentos = repo_documentos if repo_documentos is not None else RepoDocumentosEnMemoria()
     catalogo = un_catalogo()
     return Contenedor(
         recolectar=recolectar or RecolectarOfertas(fuentes, repo, perfil, reloj=lambda: AHORA),
@@ -135,15 +174,291 @@ def contenedor_de_prueba(
         ),
         cotizador=Cotizador(catalogo, embudo, reloj=lambda: AHORA),
         postulaciones=SeguirPostulaciones(
-            repo_postulaciones if repo_postulaciones is not None else RepoPostulacionesEnMemoria(),
+            postulaciones,
             repo,
             reloj=lambda: AHORA,
             generar_id=ids_secuenciales("po"),
+            repo_documentos=documentos,
         ),
         contratos=GestionarContratos(
             contratos, embudo, catalogo, reloj=lambda: AHORA, generar_id=ids_secuenciales("ct")
         ),
+        documentos=GenerarDocumentos(
+            postulaciones,
+            repo,
+            fuente_perfil_cv if fuente_perfil_cv is not None else FuentePerfilCvFalsa(),
+            redactor,
+            GeneradorPdfFalso(),
+            documentos,
+            reloj=lambda: AHORA,
+            generar_id=ids_secuenciales("doc"),
+        ),
     )
+
+
+def un_perfil_cv(**cambios: Any) -> PerfilCv:
+    """Perfil de CV ficticio: 2 experiencias (7 y 3 logros), 4 proyectos y datos de contacto."""
+    t = TextoBilingue
+    base = PerfilCv(
+        persona=Persona(
+            nombre="Ada Ejemplo",
+            titular=t(
+                "Ingeniera backend · Python y Docker", "Backend engineer · Python and Docker"
+            ),
+            ubicacion=t("Santiago, Chile (remoto)", "Santiago, Chile (remote)"),
+            email="ada@ejemplo.cl",
+            telefono="+56 9 1111 2222",
+            enlaces=("github.com/ada-ejemplo", "linkedin.com/in/ada-ejemplo"),
+        ),
+        resumen_base=t(
+            "Ingeniera backend en Python que lleva sus proyectos a producción con tests y CI.",
+            "Python backend engineer who takes projects to production with tests and CI.",
+        ),
+        experiencias=(
+            Experiencia(
+                id="acme",
+                empresa="Acme Logística",
+                cargo=t("Ingeniera backend", "Backend engineer"),
+                desde=date(2024, 1, 1),
+                hasta=None,
+                contexto=t("Único desarrollador del equipo.", "Only developer on the team."),
+                destacado=t("~5.000 pedidos al día", "~5,000 orders a day"),
+                stack=("Python", "FastAPI", "PostgreSQL"),
+                logros=(
+                    Logro(
+                        "a1",
+                        t(
+                            "Reduje un reporte de 30 min a menos de 5 min con una API en FastAPI.",
+                            "Cut a report from 30 min to under 5 min with a FastAPI API.",
+                        ),
+                        ("Python", "FastAPI"),
+                        ("api", "reportes"),
+                    ),
+                    Logro(
+                        "a2",
+                        t(
+                            "Contenericé el servicio con Docker y lo entregué con CI en GitHub.",
+                            "Containerized the service with Docker and shipped it with GitHub CI.",
+                        ),
+                        ("Docker", "GitHub Actions"),
+                        ("ci/cd",),
+                    ),
+                    Logro(
+                        "a3",
+                        t(
+                            "Modelé una base PostgreSQL de 12.000 filas con migraciones.",
+                            "Modeled a 12,000-row PostgreSQL database with migrations.",
+                        ),
+                        ("PostgreSQL", "SQL"),
+                    ),
+                    Logro(
+                        "a4",
+                        t(
+                            "Documenté ADRs y runbooks del equipo.",
+                            "Documented the team's ADRs and runbooks.",
+                        ),
+                        (),
+                        ("documentación", "adr"),
+                    ),
+                    Logro(
+                        "a5",
+                        t(
+                            "Orquesté 10 motores concurrentes con un centinela de caídas.",
+                            "Orchestrated 10 concurrent engines with a failure watchdog.",
+                        ),
+                        ("Python", "Selenium"),
+                        grupo=t("Plataforma de operaciones", "Operations platform"),
+                    ),
+                    Logro(
+                        "a6",
+                        t(
+                            "Migré la interfaz a NiceGUI sin downtime.",
+                            "Migrated the UI to NiceGUI with zero downtime.",
+                        ),
+                        ("NiceGUI",),
+                        grupo=t("Plataforma de operaciones", "Operations platform"),
+                    ),
+                    Logro(
+                        "a7",
+                        t(
+                            "Entrené un modelo de demanda con scikit-learn.",
+                            "Trained a demand model with scikit-learn.",
+                        ),
+                        ("scikit-learn", "Pandas"),
+                    ),
+                ),
+            ),
+            Experiencia(
+                id="beta",
+                empresa="Beta Datos",
+                cargo=t("Analista de datos", "Data analyst"),
+                desde=date(2021, 3, 1),
+                hasta=date(2023, 12, 1),
+                logros=(
+                    Logro(
+                        "b1",
+                        t(
+                            "Automaticé informes en Excel con Python.",
+                            "Automated Excel reports with Python.",
+                        ),
+                        ("Python", "Pandas"),
+                    ),
+                    Logro(
+                        "b2",
+                        t(
+                            "Armé dashboards sobre BigQuery.",
+                            "Built dashboards on top of BigQuery.",
+                        ),
+                        ("BigQuery", "SQL"),
+                    ),
+                    Logro(
+                        "b3",
+                        t("Capacité a 8 analistas.", "Trained 8 analysts."),
+                        (),
+                        ("mentoría",),
+                    ),
+                ),
+            ),
+        ),
+        proyectos=(
+            Proyecto(
+                "p-vps",
+                t("VPS propio en producción", "Own production VPS"),
+                (
+                    Logro(
+                        "v1",
+                        t("Administro un VPS con Traefik.", "I run a VPS with Traefik."),
+                        ("Traefik",),
+                    ),
+                ),
+                tecnologias=("Docker", "Traefik", "Linux"),
+                url="https://github.com/ada-ejemplo/vps",
+            ),
+            Proyecto(
+                "p-cmd",
+                t("CmdVault", "CmdVault"),
+                (Logro("c1", t("Biblioteca de comandos.", "Command library."), ("Django",)),),
+                tecnologias=("Django", "Docker"),
+            ),
+            Proyecto(
+                "p-mnemo",
+                t("Mnemotecnia", "Mnemonics"),
+                (Logro("m1", t("Repaso espaciado.", "Spaced repetition."), ("PostgreSQL",)),),
+                tecnologias=("PostgreSQL",),
+            ),
+            Proyecto(
+                "p-otros",
+                t("Otros", "Other"),
+                (Logro("o1", t("Un portafolio web.", "A web portfolio."), ()),),
+            ),
+        ),
+        habilidades=(
+            GrupoHabilidades(
+                t("Uso en producción", "Used in production"),
+                tuple(
+                    t(x)
+                    for x in (
+                        "SQL",
+                        "Pandas",
+                        "Docker (multi-stage)",
+                        "FastAPI",
+                        "Python",
+                        "BigQuery",
+                    )
+                ),
+            ),
+            GrupoHabilidades(
+                t("Prácticas", "Practices"),
+                (t("CI desde el día uno", "CI from day one"), t("ADRs")),
+            ),
+        ),
+        formacion=(
+            t(
+                "Ingeniería en Informática — IP Ejemplo (en curso)",
+                "Computer Engineering — IP Ejemplo (in progress)",
+            ),
+        ),
+        idiomas=(t("Español nativo", "Spanish (native)"), t("Inglés B2", "English B2")),
+        certificaciones=(t("Docker — Curso Ejemplo (2025)", "Docker — Example Course (2025)"),),
+    )
+    return replace(base, **cambios)
+
+
+class FuentePerfilCvFalsa:
+    """`FuentePerfilCv` en memoria: devuelve el perfil dado o lanza el error dado."""
+
+    def __init__(self, perfil: PerfilCv | None = None, error: Exception | None = None) -> None:
+        self.perfil = perfil if perfil is not None else un_perfil_cv()
+        self.error = error
+        self.cargas = 0
+
+    def cargar(self) -> PerfilCv:
+        self.cargas += 1
+        if self.error is not None:
+            raise self.error
+        return self.perfil
+
+
+class RedactorFalso:
+    """`RedactorCv` que devuelve una redacción fija o falla con un motivo; guarda lo que vio."""
+
+    def __init__(
+        self,
+        redaccion: Redaccion | None = None,
+        motivo_error: str | None = None,
+        modelo: str = "claude-falso",
+    ) -> None:
+        self._redaccion = redaccion
+        self._motivo_error = motivo_error
+        self._modelo = modelo
+        self.contextos: list[ContextoRedaccion] = []
+
+    @property
+    def modelo(self) -> str:
+        return self._modelo
+
+    def redactar(self, contexto: ContextoRedaccion) -> Redaccion:
+        self.contextos.append(contexto)
+        if self._motivo_error is not None:
+            raise RedaccionNoDisponibleError(self._motivo_error)
+        assert self._redaccion is not None
+        return self._redaccion
+
+
+class GeneradorPdfFalso:
+    """`GeneradorPdf` que devuelve bytes reconocibles sin pintar nada."""
+
+    def cv(self, contenido: ContenidoDocumentos) -> bytes:
+        return f"%PDF-falso CV {contenido.nombre} {contenido.idioma.value}".encode()
+
+    def carta(self, contenido: ContenidoDocumentos) -> bytes:
+        return f"%PDF-falso CARTA {contenido.carta.empresa}".encode()
+
+
+class RepoDocumentosEnMemoria:
+    """Misma semántica que `RepoDocumentosSqlAlchemy`: upsert por id, borrado por postulación."""
+
+    def __init__(self) -> None:
+        self.filas: dict[str, DocumentoGenerado] = {}
+
+    def guardar(self, documento: DocumentoGenerado) -> None:
+        self.filas[documento.id] = documento
+
+    def obtener(self, id: str) -> DocumentoGenerado:
+        try:
+            return self.filas[id]
+        except KeyError:
+            raise DocumentoNoEncontradoError(id) from None
+
+    def listar_por_postulacion(self, postulacion_id: str) -> list[DocumentoGenerado]:
+        filas = [d for d in self.filas.values() if d.postulacion_id == postulacion_id]
+        return sorted(filas, key=lambda d: (d.creado_en, d.id), reverse=True)
+
+    def borrar_por_postulacion(self, postulacion_id: str) -> int:
+        borrar = [k for k, d in self.filas.items() if d.postulacion_id == postulacion_id]
+        for k in borrar:
+            del self.filas[k]
+        return len(borrar)
 
 
 def un_catalogo() -> Catalogo:
@@ -327,3 +642,17 @@ class RepoEnMemoria:
 
     def disponible(self) -> bool:
         return self._disponible
+
+
+def un_contenido(
+    idioma: Idioma = Idioma.ES,
+    perfil: PerfilCv | None = None,
+    texto_oferta: str = "Python FastAPI Docker",
+    empresa: str = "Acme",
+    titulo: str = "Backend Developer Python",
+) -> ContenidoDocumentos:
+    """Contenido de documentos armado con la plantilla sobre el perfil ficticio."""
+    perfil = perfil if perfil is not None else un_perfil_cv()
+    seleccion = seleccionar(perfil, texto_oferta, ("Python", "FastAPI", "Docker"), idioma)
+    redaccion = redactar_con_plantilla(perfil, seleccion, titulo, empresa, idioma)
+    return armar_contenido(perfil, seleccion, redaccion, titulo, empresa, date(2026, 12, 1))

@@ -8,7 +8,9 @@ Desde la 0.5.0 incluye el contrato del embudo comercial (prospectos y
 oportunidades con sus etapas siguientes e historial) y desde la 0.6.0 el del
 cotizador (catálogo, selección y cotización explicada) y desde la 0.7.0 el del
 seguimiento de postulaciones (estado, siguientes, seguimiento y resumen semanal) y desde la
-0.8.0 el de los contratos de mantención (estado, plan, historial, horas) y las métricas.
+0.8.0 el de los contratos de mantención (estado, plan, historial, horas) y las métricas y desde
+la 0.9.0 el del CV y la carta adaptados (versión generada con su contenido, sin los bytes de los
+PDF, y estado del redactor).
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
 """
@@ -21,11 +23,13 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from applyops.application.documentos import EstadoRedactor
 from applyops.application.postulaciones import PostulacionConSeguimiento
 from applyops.application.recolectar import ResumenRecoleccion
 from applyops.application.registrar_manual import DatosOfertaManual
 from applyops.application.servicios.contratos import ContratoConResumen
 from applyops.application.servicios.embudo import DatosProspecto, OportunidadConProspecto
+from applyops.domain.cv import DocumentoGenerado
 from applyops.domain.oferta import Modalidad, Seniority
 from applyops.domain.postulaciones import EstadoPostulacion, ResumenSemanal
 from applyops.domain.scoring import OfertaPuntuada
@@ -504,6 +508,123 @@ class ResumenSemanalSalida(BaseModel):
     @classmethod
     def desde(cls, r: ResumenSemanal) -> ResumenSemanalSalida:
         return cls(**asdict(r))
+
+
+class GenerarDocumentosEntrada(BaseModel):
+    """Cuerpo (opcional) de la generación: sin `idioma`, el de la oferta; `usar_claude` lo apaga."""
+
+    idioma: Literal["es", "en"] | None = None
+    usar_claude: bool = True
+
+
+class LogroCvSalida(BaseModel):
+    id: str
+    texto: str
+    grupo: str | None
+
+
+class ExperienciaCvSalida(BaseModel):
+    id: str
+    empresa: str
+    cargo: str
+    periodo: str
+    contexto: str | None
+    destacado: str | None
+    logros: list[LogroCvSalida]
+    stack: list[str]
+
+
+class ProyectoCvSalida(BaseModel):
+    id: str
+    nombre: str
+    descripcion: str | None
+    url: str | None
+    logros: list[LogroCvSalida]
+    tecnologias: list[str]
+
+
+class GrupoHabilidadesSalida(BaseModel):
+    categoria: str
+    items: list[str]
+
+
+class CartaSalida(BaseModel):
+    empresa: str
+    cargo: str
+    saludo: str
+    parrafos: list[str]
+    despedida: str
+    firma: str
+    fecha: str
+
+
+class ContenidoSalida(BaseModel):
+    """Todo lo que se pintó en el CV y la carta, ya en el idioma elegido (sin los bytes)."""
+
+    idioma: str
+    nombre: str
+    titular: str
+    ubicacion: str
+    email: str
+    telefono: str
+    enlaces: list[str]
+    resumen: str
+    experiencias: list[ExperienciaCvSalida]
+    proyectos: list[ProyectoCvSalida]
+    habilidades: list[GrupoHabilidadesSalida]
+    formacion: list[str]
+    idiomas: list[str]
+    certificaciones: list[str]
+    carta: CartaSalida
+
+
+class DocumentoSalida(BaseModel):
+    """Una versión generada. Los PDF se bajan aparte (`/documentos/{id}/cv.pdf` y `/carta.pdf`).
+
+    `origen` es «claude» o «plantilla»; con plantilla, `motivo_respaldo` dice por qué.
+    """
+
+    id: str
+    postulacion_id: str
+    creado_en: datetime
+    idioma: str
+    origen: str
+    modelo: str | None
+    motivo_respaldo: str | None
+    hechos_citados: list[str]
+    contenido: ContenidoSalida
+
+    @classmethod
+    def desde(cls, d: DocumentoGenerado) -> DocumentoSalida:
+        return cls(
+            id=d.id,
+            postulacion_id=d.postulacion_id,
+            creado_en=d.creado_en,
+            idioma=d.idioma.value,
+            origen=d.origen.value,
+            modelo=d.modelo,
+            motivo_respaldo=d.motivo_respaldo,
+            hechos_citados=list(d.hechos_citados),
+            contenido=ContenidoSalida.model_validate(d.contenido.a_dict()),
+        )
+
+
+class EstadoRedactorSalida(BaseModel):
+    """Qué se usaría hoy: si hay perfil del CV y si redacta Claude o la plantilla."""
+
+    perfil_configurado: bool
+    redactor: Literal["claude", "plantilla"]
+    modelo: str | None
+    problema: str | None
+
+    @classmethod
+    def desde(cls, e: EstadoRedactor) -> EstadoRedactorSalida:
+        return cls(
+            perfil_configurado=e.perfil_configurado,
+            redactor="claude" if e.redactor == "claude" else "plantilla",
+            modelo=e.modelo,
+            problema=e.problema,
+        )
 
 
 class ContratoEntrada(BaseModel):

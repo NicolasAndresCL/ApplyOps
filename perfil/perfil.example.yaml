@@ -1,0 +1,180 @@
+# Hechos del CV para ApplyOps (hito 3). DATOS FICTICIOS: copia este archivo a perfil/perfil.yaml
+# (no versionado, lleva tus datos de contacto) y reemplázalos por los tuyos.
+#
+# Reglas del formato:
+# - Un texto bilingüe se escribe { es: "...", en: "..." }; solo en español, basta un string.
+#   Si falta `en`, el CV en inglés usa el texto en español.
+# - Cada logro (viñeta) lleva un `id` ÚNICO en todo el archivo: Claude cita esos ids y el validador
+#   rechaza lo que no calce. `tecnologias` y `etiquetas` deciden qué logros se muestran para una oferta.
+# - `grupo` (opcional) es el subtítulo bajo el que se muestra un logro dentro de su experiencia.
+# - Fechas: "AAAA-MM" o "AAAA-MM-DD". `hasta: null` = trabajo actual.
+# - Claude solo reordena y redacta con estos hechos: no agrega cifras ni tecnologías que no estén acá.
+
+persona:
+  nombre: "Ada Ejemplo"
+  titular:
+    es: "Ingeniera backend · Python y Docker"
+    en: "Backend engineer · Python and Docker"
+  ubicacion:
+    es: "Santiago, Chile (remoto)"
+    en: "Santiago, Chile (remote)"
+  email: "ada@ejemplo.cl"
+  telefono: "+56 9 1111 2222"
+  enlaces:
+    - "github.com/ada-ejemplo"
+    - "linkedin.com/in/ada-ejemplo"
+
+resumen:
+  es: "Ingeniera backend en Python que lleva sus proyectos a producción con tests, CI y documentación."
+  en: "Python backend engineer who takes projects to production with tests, CI and documentation."
+
+experiencias:
+  - id: acme
+    empresa: "Acme Logística"
+    cargo:
+      es: "Ingeniera backend"
+      en: "Backend engineer"
+    desde: "2024-01"
+    hasta: null
+    contexto:
+      es: "Única desarrolladora del equipo de operaciones."
+      en: "Only developer on the operations team."
+    destacado:
+      es: "~5.000 pedidos al día · reporte de 30 min → <5 min"
+      en: "~5,000 orders a day · report from 30 min → <5 min"
+    stack: [Python, FastAPI, PostgreSQL, Docker]
+    logros:
+      - id: acme-01
+        texto:
+          es: "Reduje un reporte de 30 min a menos de 5 min con una API en FastAPI."
+          en: "Cut a report from 30 min to under 5 min with a FastAPI API."
+        tecnologias: [Python, FastAPI]
+        etiquetas: [api, reportes, reports]
+      - id: acme-02
+        texto:
+          es: "Contenericé el servicio con Docker y lo entregué con CI en GitHub Actions."
+          en: "Containerized the service with Docker and shipped it with GitHub Actions CI."
+        tecnologias: [Docker, GitHub Actions]
+        etiquetas: [ci/cd, contenedores, containers]
+      - id: acme-03
+        texto:
+          es: "Modelé una base PostgreSQL de 12.000 filas con migraciones."
+          en: "Modeled a 12,000-row PostgreSQL database with migrations."
+        tecnologias: [PostgreSQL, SQL]
+        etiquetas: [datos, data, migraciones]
+      - id: acme-04
+        grupo:
+          es: "Plataforma de operaciones"
+          en: "Operations platform"
+        texto:
+          es: "Orquesté 10 motores concurrentes con un centinela que detecta caídas."
+          en: "Orchestrated 10 concurrent engines with a watchdog that detects failures."
+        tecnologias: [Python]
+        etiquetas: [concurrencia, concurrency, monitoreo, monitoring]
+      - id: acme-05
+        grupo:
+          es: "Plataforma de operaciones"
+          en: "Operations platform"
+        texto:
+          es: "Documenté las decisiones del equipo como ADRs y escribí sus runbooks."
+          en: "Documented the team's decisions as ADRs and wrote its runbooks."
+        tecnologias: []
+        etiquetas: [documentación, documentation, adrs]
+
+  - id: beta
+    empresa: "Beta Datos"
+    cargo:
+      es: "Analista de datos"
+      en: "Data analyst"
+    desde: "2021-03"
+    hasta: "2023-12"
+    stack: [Python, Pandas, BigQuery]
+    logros:
+      - id: beta-01
+        texto:
+          es: "Automaticé informes en Excel con Python."
+          en: "Automated Excel reports with Python."
+        tecnologias: [Python, Pandas]
+        etiquetas: [automatización, automation]
+      - id: beta-02
+        texto:
+          es: "Armé dashboards sobre BigQuery para tres áreas."
+          en: "Built dashboards on top of BigQuery for three departments."
+        tecnologias: [BigQuery, SQL]
+        etiquetas: [dashboards, analítica, analytics]
+      - id: beta-03
+        texto:
+          es: "Capacité a 8 analistas en SQL."
+          en: "Trained 8 analysts in SQL."
+        tecnologias: [SQL]
+        etiquetas: [mentoría, mentoring]
+
+proyectos:
+  - id: proy-vps
+    nombre:
+      es: "VPS propio en producción"
+      en: "Own production VPS"
+    tecnologias: [Docker, Traefik, Linux]
+    logros:
+      - id: vps-01
+        texto:
+          es: "Administro un VPS con Traefik y HTTPS, con acceso SSH solo con llave."
+          en: "I run a VPS with Traefik and HTTPS, with key-only SSH access."
+        tecnologias: [Traefik, Linux]
+        etiquetas: [seguridad, security, devops]
+  - id: proy-cmd
+    nombre:
+      es: "CmdVault — biblioteca de comandos"
+      en: "CmdVault — command library"
+    url: "https://github.com/ada-ejemplo/cmdvault"
+    tecnologias: [Django, Docker]
+    logros:
+      - id: cmd-01
+        texto:
+          es: "Biblioteca de 1.600+ comandos con búsqueda, desplegada con Docker."
+          en: "Library of 1,600+ commands with search, deployed with Docker."
+        tecnologias: [Django, Docker]
+        etiquetas: [devops]
+  - id: proy-mnemo
+    nombre:
+      es: "Mnemotecnia — repaso espaciado"
+      en: "Mnemonics — spaced repetition"
+    tecnologias: [PostgreSQL]
+    logros:
+      - id: mnemo-01
+        texto:
+          es: "Repaso espaciado sobre mis propias notas, con PostgreSQL."
+          en: "Spaced repetition over my own notes, on PostgreSQL."
+        tecnologias: [PostgreSQL]
+        etiquetas: [estudio, learning]
+  - id: proy-otros
+    nombre:
+      es: "Otros"
+      en: "Other"
+    logros:
+      - id: otros-01
+        texto:
+          es: "Un portafolio web publicado."
+          en: "A published web portfolio."
+
+habilidades:
+  - categoria: { es: "Uso en producción", en: "Used in production" }
+    items: [Python, SQL, BigQuery, Pandas, FastAPI, "Docker (multi-stage, no-root)"]
+  - categoria: { es: "Prácticas", en: "Practices" }
+    items:
+      - { es: "CI desde el día uno", en: "CI from day one" }
+      - ADRs
+
+formacion:
+  - es: "Ingeniería en Informática — IP Ejemplo (en curso)"
+    en: "Computer Engineering — IP Ejemplo (in progress)"
+
+idiomas:
+  - es: "Español nativo"
+    en: "Spanish (native)"
+  - es: "Inglés B2"
+    en: "English B2"
+
+certificaciones:
+  - es: "Docker — Curso Ejemplo (2025)"
+    en: "Docker — Example Course (2025)"

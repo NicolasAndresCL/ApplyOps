@@ -28,6 +28,12 @@ services:
       DATABASE_URL: postgresql+psycopg://applyops:${POSTGRES_PASSWORD}@db:5432/applyops
       PERFIL_BUSQUEDA_PATH: ${PERFIL_BUSQUEDA_PATH:-perfil/busqueda.yaml}
       RECOLECCION_INTERVALO_HORAS: ${RECOLECCION_INTERVALO_HORAS:-0}
+      # CV y carta (0.9.0): el perfil real se monta con ./perfil; sin clave, redacta la plantilla.
+      PERFIL_CV_PATH: ${PERFIL_CV_PATH:-perfil/perfil.yaml}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      CLAUDE_MODELO: ${CLAUDE_MODELO:-claude-opus-5-5}
+      CLAUDE_TIMEOUT_SEGUNDOS: ${CLAUDE_TIMEOUT_SEGUNDOS:-60}
+      CLAUDE_REINTENTOS: ${CLAUDE_REINTENTOS:-2}
       # Los defaults repiten los de Settings: sin pasarlas, el .env documentado no tenía efecto.
       HTTP_TIMEOUT_SEGUNDOS: ${HTTP_TIMEOUT_SEGUNDOS:-15}
       HTTP_REINTENTOS: ${HTTP_REINTENTOS:-3}

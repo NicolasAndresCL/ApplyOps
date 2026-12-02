@@ -7,7 +7,8 @@ los tests de integración corran igual en SQLite y en PostgreSQL.
 Tablas: `ofertas` (búsqueda de empleo), desde la 0.5.0 `prospectos` y
 `oportunidades` (embudo comercial del módulo Servicios) y desde la 0.7.0
 `postulaciones` (seguimiento de las ofertas que se postulan) y desde la 0.8.0
-`contratos` (mantenciones del módulo Servicios, con su historial y horas en JSON).
+`contratos` (mantenciones del módulo Servicios, con su historial y horas en JSON) y desde
+la 0.9.0 `documentos_postulacion` (CV y cartas generados, con los bytes de sus PDF).
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
 """
@@ -25,6 +26,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -136,6 +138,31 @@ class PostulacionFila(Base):
         Index("ix_postulaciones_estado", "estado"),
         Index("ix_postulaciones_actualizada_en", "actualizada_en"),
     )
+
+
+class DocumentoFila(Base):
+    """Una versión del CV y la carta generada para una postulación, con sus PDF.
+
+    Sin FK a `postulaciones` (igual que ellas con las ofertas): la aplicación borra los
+    documentos antes que la postulación. `contenido` = lo pintado en JSON; `cv_pdf` y
+    `carta_pdf` = los bytes tal como salieron, para bajar exactamente lo que se envió.
+    """
+
+    __tablename__ = "documentos_postulacion"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    postulacion_id: Mapped[str] = mapped_column(String(32))
+    creado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    idioma: Mapped[str] = mapped_column(String(5))
+    origen: Mapped[str] = mapped_column(String(20))
+    modelo: Mapped[str | None] = mapped_column(String(100))
+    motivo_respaldo: Mapped[str | None] = mapped_column(String(500))
+    contenido: Mapped[dict[str, Any]] = mapped_column(JSON)
+    hechos_citados: Mapped[list[str]] = mapped_column(JSON)
+    cv_pdf: Mapped[bytes] = mapped_column(LargeBinary)
+    carta_pdf: Mapped[bytes] = mapped_column(LargeBinary)
+
+    __table_args__ = (Index("ix_documentos_postulacion_postulacion_id", "postulacion_id"),)
 
 
 class ContratoFila(Base):

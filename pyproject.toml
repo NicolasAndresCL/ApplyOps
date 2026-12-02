@@ -21,6 +21,8 @@ dependencies = [
     "pyyaml>=6.0",
     "nicegui>=4.1",
     "tzdata>=2024.1",  # base de zonas horarias: Windows y la imagen slim de Docker no la traen
+    "anthropic>=2.0",  # redacción del CV y la carta con Claude (opcional en ejecución: sin clave, plantilla)
+    "fpdf2>=2.8",  # PDF en Python puro: sin fuentes ni binarios que versionar
 ]
 
 [project.optional-dependencies]
@@ -31,6 +33,7 @@ dev = [
     "ruff>=0.14",
     "mypy>=1.18",
     "types-PyYAML",
+    "pypdf>=5.0",  # lee el texto de los PDF generados en los tests
 ]
 
 [tool.setuptools.packages.find]

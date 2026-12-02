@@ -4,7 +4,7 @@ Registran lo que la persona hizo (postuló, tuvo entrevista, recibió respuesta)
 botón postula (ADR 0001): el enlace «Abrir la oferta original» lleva al portal y el
 clic final es humano. Los estados a los que se puede pasar vienen de la API
 (`siguientes`) y el aviso «toca seguimiento» también: la UI no repite las reglas del
-dominio.
+dominio. Desde la 0.9.0 el detalle incluye la tarjeta «CV y carta» (`vistas_documentos.py`).
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
 """
@@ -18,6 +18,7 @@ from nicegui import ui
 
 from applyops.adapters.inbound.ui.cliente import ApiNoDisponibleError, ApiRechazoError, ClienteApi
 from applyops.adapters.inbound.ui.comunes import Marcar, pildora, tarjeta_error
+from applyops.adapters.inbound.ui.vistas_documentos import tarjeta_documentos
 
 ESTADOS = {
     "guardada": "Guardada",
@@ -274,8 +275,10 @@ async def _detalle(
                 )
             ui.label(texto).classes("ao-dim")
 
+    await tarjeta_documentos(cliente, id)
+
     with ui.dialog() as dialogo, ui.card().classes("q-pa-lg"):
-        ui.label("¿Borrar esta postulación y su historial?").classes("text-h6")
+        ui.label("¿Borrar esta postulación, su historial y sus documentos?").classes("text-h6")
         ui.label("Es un borrado real; la oferta de la bandeja no se toca.").classes("ao-dim")
         with ui.row().classes("gap-2"):
             ui.button("Borrar", icon="delete", on_click=borrar).props("color=negative").mark(

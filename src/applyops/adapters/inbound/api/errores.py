@@ -9,7 +9,9 @@ de transición de etapa no permitida) y del cotizador (422 clave fuera del
 catálogo, 404 oportunidad sin cotización guardada) y del seguimiento de
 postulaciones (422 inválida, 404 no encontrada, 409 ya se sigue esa oferta) y de los
 contratos de mantención (422 inválido, 404 no encontrado, 409 duplicado o sin oportunidad
-ganada).
+ganada) y del CV y la carta adaptados (409 perfil del CV sin configurar, 422 perfil inválido,
+404 documento no encontrado; `RedaccionNoDisponibleError` es interno y sin mapeo: lo atrapa el
+caso de uso para caer a la plantilla, y si se filtrara saldría como 500 genérico).
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
 """
@@ -30,10 +32,13 @@ from applyops.domain.errores import (
     ContratoNoEncontradoError,
     CotizacionInvalidaError,
     CotizacionNoGuardadaError,
+    DocumentoNoEncontradoError,
     OfertaInvalidaError,
     OfertaNoEncontradaError,
     OportunidadNoEncontradaError,
     OportunidadNoGanadaError,
+    PerfilCvInvalidoError,
+    PerfilCvNoConfiguradoError,
     PostulacionDuplicadaError,
     PostulacionInvalidaError,
     PostulacionNoEncontradaError,
@@ -62,6 +67,9 @@ ESTADOS: dict[type[ApplyOpsError], int] = {
     ContratoNoEncontradoError: 404,
     ContratoDuplicadoError: 409,  # la oportunidad ya tiene un contrato sin terminar
     OportunidadNoGanadaError: 409,  # solo una oportunidad ganada abre contrato
+    PerfilCvNoConfiguradoError: 409,  # falta perfil/perfil.yaml: se arregla copiando el ejemplo
+    PerfilCvInvalidoError: 422,  # el perfil del CV está mal escrito
+    DocumentoNoEncontradoError: 404,
 }
 
 

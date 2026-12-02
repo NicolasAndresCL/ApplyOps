@@ -3,7 +3,8 @@
 Viven aparte para que `vistas.py` (layout y bandeja), `vistas_embudo.py`,
 `vistas_postulaciones.py`, `vistas_contratos.py` y `vista_panel.py` las usen sin
 importarse entre sí. `fecha_local` pasa un instante ISO de la API (UTC) a la fecha
-`AAAA-MM-DD` de la zona de la persona.
+`AAAA-MM-DD` de la zona de la persona y `fecha_hora_local` le suma la hora (`HH:MM`), para
+distinguir las versiones de un mismo día del CV y la carta.
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
 """
@@ -28,6 +29,11 @@ def fecha_local(instante: str) -> str:
     Cortar el ISO UTC movería a otro día lo que ocurre de noche en Chile.
     """
     return datetime.fromisoformat(instante).astimezone(ZONA_UI).strftime("%Y-%m-%d")
+
+
+def fecha_hora_local(instante: str) -> str:
+    """Instante ISO (UTC) de la API → `AAAA-MM-DD HH:MM` en America/Santiago."""
+    return datetime.fromisoformat(instante).astimezone(ZONA_UI).strftime("%Y-%m-%d %H:%M")
 
 
 def pildora(texto: str, icono: str) -> ui.row:

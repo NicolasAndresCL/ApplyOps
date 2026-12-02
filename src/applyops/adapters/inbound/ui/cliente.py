@@ -13,13 +13,15 @@ Desde la 0.5.0 cubre también el embudo comercial (prospectos y oportunidades) y
 desde la 0.6.0 el cotizador (catálogo, simular, guardar y propuesta en Markdown) y
 desde la 0.7.0 el seguimiento de postulaciones (alta, estado, notas, resumen semanal) y
 desde la 0.8.0 los contratos de mantención (alta, estado, plan, horas), las métricas de
-la semana y la serie de MRR.
+la semana y la serie de MRR y desde la 0.9.0 la generación y descarga del CV y la carta
+(estado del redactor, versiones, generar con timeout de 2 minutos y bajar los PDF).
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
 """
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import httpx
@@ -29,6 +31,8 @@ from applyops import __version__
 # Una recolección con una fuente tarda ~7 s; con más fuentes, más. El resto es instantáneo.
 TIMEOUT_SEGUNDOS = 10.0
 TIMEOUT_RECOLECCION_SEGUNDOS = 120.0
+# Generar el CV y la carta con Claude: hasta 60 s por intento de la API más sus reintentos.
+TIMEOUT_DOCUMENTOS_SEGUNDOS = 120.0
 # Código con que la API dice «esta oferta aún no se sigue» (no es un fallo para la UI).
 CODIGO_POSTULACION_AUSENTE = "postulacion_no_encontrada"
 
@@ -252,6 +256,40 @@ class ClienteApi:
         )
         return datos
 
+    async def estado_redactor(self) -> dict[str, Any]:
+        """Si existe el perfil del CV y quién redactaría (Claude con su modelo, o la plantilla)."""
+        datos: dict[str, Any] = await self._pedir("GET", "/documentos/redactor")
+        return datos
+
+    async def listar_documentos(self, postulacion_id: str) -> list[dict[str, Any]]:
+        datos: list[dict[str, Any]] = await self._pedir(
+            "GET", f"/postulaciones/{postulacion_id}/documentos"
+        )
+        return datos
+
+    async def generar_documentos(
+        self, postulacion_id: str, idioma: str | None = None, usar_claude: bool = True
+    ) -> dict[str, Any]:
+        """Genera el CV y la carta. Con Claude puede tardar: timeout propio de 2 minutos."""
+        cuerpo = {"idioma": idioma, "usar_claude": usar_claude}
+        datos: dict[str, Any] = await self._pedir(
+            "POST",
+            f"/postulaciones/{postulacion_id}/documentos",
+            json=cuerpo,
+            timeout=TIMEOUT_DOCUMENTOS_SEGUNDOS,
+        )
+        return datos
+
+    async def descargar_pdf(self, documento_id: str, tipo: str) -> tuple[bytes, str]:
+        """Los bytes del PDF (`tipo` = «cv» o «carta») y el nombre de archivo que propone la API."""
+        respuesta: httpx.Response = await self._pedir(
+            "GET", f"/documentos/{documento_id}/{tipo}.pdf", como_respuesta=True
+        )
+        propuesto = re.search(
+            r'filename="([^"]+)"', respuesta.headers.get("content-disposition", "")
+        )
+        return respuesta.content, propuesto.group(1) if propuesto else f"{tipo}.pdf"
+
     async def estado(self) -> dict[str, Any]:
         """Versión de la API (`/health`) y si su base responde (`/ready`), sin lanzar."""
         try:
@@ -265,7 +303,14 @@ class ClienteApi:
             "version": salud.json().get("version") if salud.status_code == 200 else None,
         }
 
-    async def _pedir(self, metodo: str, ruta: str, como_texto: bool = False, **kwargs: Any) -> Any:
+    async def _pedir(
+        self,
+        metodo: str,
+        ruta: str,
+        como_texto: bool = False,
+        como_respuesta: bool = False,
+        **kwargs: Any,
+    ) -> Any:
         try:
             respuesta = await self._http.request(metodo, ruta, **kwargs)
         except httpx.TimeoutException as error:
@@ -280,6 +325,8 @@ class ClienteApi:
             raise _rechazo(respuesta)
         if respuesta.status_code == 204:
             return None
+        if como_respuesta:  # los PDF: hacen falta los bytes y la cabecera del nombre
+            return respuesta
         return respuesta.text if como_texto else respuesta.json()
 
 
