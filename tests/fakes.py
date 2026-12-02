@@ -10,6 +10,8 @@ contratos de mantención (con el mismo catálogo en el cotizador y en los contra
 generador de PDF falsos y el repositorio en memoria de los documentos. Desde la 0.10.0 suma los
 criterios y las fuentes de oportunidades de prueba (`un_criterios`, `una_externa`,
 `FuenteOportunidadesFalsa`, `FuenteOportunidadesCaida`) y el repositorio en memoria de la bandeja.
+Desde la 0.11.0 el repositorio de ofertas implementa `otras_del_grupo` (deduplicación) y hay un
+reloj manual (`RelojManual`) para probar el circuit breaker.
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
 """
@@ -55,6 +57,7 @@ from applyops.domain.cv import (
     seleccionar,
 )
 from applyops.domain.cv_redaccion import redactar_con_plantilla
+from applyops.domain.dedupe import grupo_de_oferta
 from applyops.domain.errores import (
     ContratoNoEncontradoError,
     DocumentoNoEncontradoError,
@@ -95,6 +98,19 @@ AHORA = datetime(2026, 11, 25, 12, 0, tzinfo=UTC)
 CATALOGO_EJEMPLO = (
     Path(__file__).resolve().parents[1] / "perfil" / "catalogo_servicios.example.yaml"
 )
+
+
+class RelojManual:
+    """Reloj que solo avanza cuando el test lo pide (circuit breaker, TTL de cachés)."""
+
+    def __init__(self, inicio: datetime = AHORA) -> None:
+        self.ahora = inicio
+
+    def __call__(self) -> datetime:
+        return self.ahora
+
+    def avanzar(self, **delta: float) -> None:
+        self.ahora += timedelta(**delta)
 
 
 def una_oferta(**cambios: Any) -> Oferta:
@@ -192,7 +208,7 @@ def contenedor_de_prueba(
     )
     return Contenedor(
         recolectar=recolectar or RecolectarOfertas(fuentes, repo, perfil, reloj=lambda: AHORA),
-        consultar=ConsultarOfertas(repo),
+        consultar=ConsultarOfertas(repo, reloj=lambda: AHORA),
         registrar=RegistrarOfertaManual(repo, perfil, reloj=lambda: AHORA),
         repo=repo,
         embudo=gestionar_embudo,
@@ -671,6 +687,17 @@ class RepoEnMemoria:
             return self.filas[clave]
         except KeyError:
             raise OfertaNoEncontradaError(clave) from None
+
+    def otras_del_grupo(self, oferta: OfertaPuntuada) -> list[OfertaPuntuada]:
+        grupo = grupo_de_oferta(oferta)
+        otras = [
+            p
+            for p in self.filas.values()
+            if p.oferta.clave != oferta.oferta.clave
+            and p.vencida_en is None
+            and grupo_de_oferta(p) == grupo
+        ]
+        return sorted(otras, key=lambda p: (p.oferta.fuente, p.oferta.clave))
 
     def disponible(self) -> bool:
         return self._disponible

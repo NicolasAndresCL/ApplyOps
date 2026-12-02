@@ -20,7 +20,10 @@ postulaciones para que borrar una borre sus documentos. La app arranca sin `perf
 el error aparece solo al generar. Desde la 0.10.0 arma las oportunidades externas: criterios YAML,
 repositorio, las fuentes Mercado Público (solo corre con `MERCADOPUBLICO_TICKET`) y Get on Board
 freelance, y los tres casos de uso; su recolección programada es una tarea aparte con su
-propio intervalo.
+propio intervalo. Desde la 0.11.0 suma las fuentes Remotive y Himalayas (cada una se puede apagar
+por configuración) y las de los ATS de las empresas objetivo (Greenhouse, Lever, Ashby; solo se
+arma la de un proveedor si hay empresas suyas en el YAML), y expone el router `/fuentes`. Las
+apagadas se informan igual en `/fuentes` como no habilitadas.
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
 """
@@ -35,6 +38,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
 import anthropic
+import httpx
 from fastapi import FastAPI
 
 from applyops import __version__
@@ -43,6 +47,7 @@ from applyops.adapters.inbound.api import (
     cotizador,
     documentos,
     embudo,
+    fuentes,
     ofertas,
     oportunidades_externas,
     postulaciones,
@@ -52,16 +57,20 @@ from applyops.adapters.inbound.api import (
 from applyops.adapters.inbound.api.contenedor import Contenedor
 from applyops.adapters.inbound.api.correlacion import middleware_correlacion
 from applyops.adapters.inbound.api.errores import registrar_manejadores
+from applyops.adapters.outbound.ats import FuenteAshby, FuenteGreenhouse, FuenteLever
 from applyops.adapters.outbound.catalogo_yaml import cargar_catalogo
 from applyops.adapters.outbound.criterios_oportunidades_yaml import cargar_criterios
+from applyops.adapters.outbound.empresas_objetivo_yaml import cargar_empresas
 from applyops.adapters.outbound.getonboard import FuenteGetOnBoard
 from applyops.adapters.outbound.getonboard_freelance import FuenteGetOnBoardFreelance
+from applyops.adapters.outbound.himalayas import FuenteHimalayas
 from applyops.adapters.outbound.http_resiliente import ClienteHttpResiliente, crear_cliente
 from applyops.adapters.outbound.mercadopublico import FuenteMercadoPublico
 from applyops.adapters.outbound.pdf_fpdf import GeneradorPdfFpdf
 from applyops.adapters.outbound.perfil_cv_yaml import FuentePerfilCvYaml
 from applyops.adapters.outbound.perfil_yaml import cargar_perfil
 from applyops.adapters.outbound.redactor_claude import RedactorClaude
+from applyops.adapters.outbound.remotive import FuenteRemotive
 from applyops.adapters.outbound.repo_contratos_sqlalchemy import RepoContratosSqlAlchemy
 from applyops.adapters.outbound.repo_documentos_sqlalchemy import RepoDocumentosSqlAlchemy
 from applyops.adapters.outbound.repo_embudo_sqlalchemy import RepoEmbudoSqlAlchemy
@@ -83,6 +92,7 @@ from applyops.application.servicios.oportunidades_externas import (
     LlevarAlEmbudo,
     RecolectarOportunidades,
 )
+from applyops.domain.puertos import FuenteOfertas
 from applyops.domain.servicios.puertos import FuenteOportunidades
 from applyops.infra.db import crear_motor, crear_sesiones
 from applyops.infra.logs import configurar_logs
@@ -98,6 +108,48 @@ def _ahora() -> datetime:
     return datetime.now(UTC)
 
 
+def _armar_fuentes_ofertas(
+    settings: Settings, cliente: httpx.Client
+) -> tuple[list[FuenteOfertas], list[str]]:
+    """Las fuentes de ofertas habilitadas y los nombres de las que quedaron apagadas.
+
+    Get on Board siempre corre. Remotive y Himalayas, según su variable `*_HABILITADA`. Greenhouse,
+    Lever y Ashby, solo si el YAML de empresas objetivo tiene al menos una empresa de ese proveedor.
+    """
+
+    def http(nombre: str) -> ClienteHttpResiliente:
+        return ClienteHttpResiliente(cliente, nombre, intentos=settings.http_reintentos)
+
+    fuentes: list[FuenteOfertas] = [
+        FuenteGetOnBoard(
+            http("getonboard"),
+            url_base=settings.getonboard_url_base,
+            max_paginas=settings.getonboard_max_paginas,
+        )
+    ]
+    deshabilitadas: list[str] = []
+    if settings.remotive_habilitada:
+        fuentes.append(
+            FuenteRemotive(http("remotive"), intervalo_horas=settings.remotive_intervalo_horas)
+        )
+    else:
+        deshabilitadas.append("remotive")
+    if settings.himalayas_habilitada:
+        fuentes.append(
+            FuenteHimalayas(http("himalayas"), max_paginas=settings.himalayas_max_paginas)
+        )
+    else:
+        deshabilitadas.append("himalayas")
+    empresas = cargar_empresas(settings.empresas_objetivo_path)
+    for clase in (FuenteGreenhouse, FuenteLever, FuenteAshby):
+        fuente = clase(http(clase.nombre), empresas)
+        if fuente.empresas:
+            fuentes.append(fuente)
+        else:
+            deshabilitadas.append(clase.nombre)
+    return fuentes, deshabilitadas
+
+
 def construir_contenedor(settings: Settings) -> tuple[Contenedor, Callable[[], None]]:
     """Arma el grafo de dependencias reales. Devuelve también cómo liberar sus recursos."""
     perfil = cargar_perfil(settings.perfil_busqueda_path)
@@ -108,13 +160,7 @@ def construir_contenedor(settings: Settings) -> tuple[Contenedor, Callable[[], N
     repo_contratos = RepoContratosSqlAlchemy(sesiones)
     catalogo = cargar_catalogo(settings.catalogo_servicios_path)
     cliente = crear_cliente(settings.http_timeout_segundos)
-    fuentes = [
-        FuenteGetOnBoard(
-            ClienteHttpResiliente(cliente, "getonboard", intentos=settings.http_reintentos),
-            url_base=settings.getonboard_url_base,
-            max_paginas=settings.getonboard_max_paginas,
-        ),
-    ]
+    fuentes_ofertas, deshabilitadas = _armar_fuentes_ofertas(settings, cliente)
     repo_postulaciones = RepoPostulacionesSqlAlchemy(sesiones)
     repo_documentos = RepoDocumentosSqlAlchemy(sesiones)
     repo_oportunidades = RepoOportunidadesExternasSqlAlchemy(sesiones)
@@ -152,8 +198,10 @@ def construir_contenedor(settings: Settings) -> tuple[Contenedor, Callable[[], N
         extra={"redactor": "claude" if redactor else "plantilla", "modelo": settings.claude_modelo},
     )
     contenedor = Contenedor(
-        recolectar=RecolectarOfertas(fuentes, repo, perfil, reloj=_ahora),
-        consultar=ConsultarOfertas(repo),
+        recolectar=RecolectarOfertas(
+            fuentes_ofertas, repo, perfil, reloj=_ahora, deshabilitadas=deshabilitadas
+        ),
+        consultar=ConsultarOfertas(repo, reloj=_ahora),
         registrar=RegistrarOfertaManual(repo, perfil, reloj=_ahora),
         repo=repo,
         embudo=embudo,
@@ -248,6 +296,7 @@ def crear_app(
     app.include_router(salud.router)
     app.include_router(ofertas.router)
     app.include_router(recolecciones.router)
+    app.include_router(fuentes.router)
     app.include_router(embudo.router)
     app.include_router(cotizador.router)
     app.include_router(postulaciones.router)

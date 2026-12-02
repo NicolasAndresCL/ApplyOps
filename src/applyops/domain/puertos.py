@@ -5,9 +5,11 @@ SQLAlchemy. Cada fuente de ofertas y cada base de datos es un adaptador que
 los implementa; en los tests se reemplazan por fakes en memoria. Desde la 0.7.0
 incluye `RepoPostulaciones`, la persistencia del seguimiento de postulaciones. Desde la
 0.9.0 suma los del CV y la carta: `FuentePerfilCv` (los hechos), `RedactorCv` (Claude, opcional),
-`GeneradorPdf` y `RepoDocumentos` (las versiones generadas con sus PDF).
+`GeneradorPdf` y `RepoDocumentos` (las versiones generadas con sus PDF). Desde la 0.11.0,
+`RepoOfertas.otras_del_grupo` entrega las hermanas de una oferta (la misma vacante en otras
+fuentes) para la deduplicación «agrupar y mostrar una».
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
 """
 
 from __future__ import annotations
@@ -120,6 +122,13 @@ class RepoOfertas(Protocol):
 
     def obtener(self, clave: str) -> OfertaPuntuada:
         """La oferta con esa clave. Lanza `OfertaNoEncontradaError` si no existe."""
+        ...
+
+    def otras_del_grupo(self, oferta: OfertaPuntuada) -> list[OfertaPuntuada]:
+        """Las OTRAS ofertas vigentes (no vencidas) de su mismo grupo (`domain.dedupe.grupo_de`).
+
+        Es la misma vacante publicada en otras fuentes. Excluye a la propia oferta.
+        """
         ...
 
     def disponible(self) -> bool:

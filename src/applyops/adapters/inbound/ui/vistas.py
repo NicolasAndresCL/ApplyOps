@@ -8,7 +8,10 @@ en `vistas_contratos.py` y el panel de Servicios (`/panel`) en `vista_panel.py`;
 piezas compartidas (`Marcar`, `pildora`, `tarjeta_error`), en `comunes.py`. El detalle
 de una oferta ofrece «Seguir postulación» (o «Ver postulación» si ya se sigue). Las licitaciones y
 encargos freelance (`/licitaciones`, `/licitaciones/{clave}`, 0.10.0) viven en
-`vistas_licitaciones.py`.
+`vistas_licitaciones.py`. Desde la 0.11.0 la bandeja muestra una pastilla «También en» cuando la
+misma vacante está en otras fuentes; el detalle nombra la fuente (con «Vía Remotive» / «Vía
+Himalayas» enlazado, como piden sus APIs) y lista dónde más se publicó; y Ajustes suma la tarjeta
+«Fuentes» con el estado de cada una.
 
 `construir_raiz(cliente, assets)` devuelve la función raíz que recibe `ui.run`:
 arma el layout (sidebar + header con los temas de Jaime) y enruta con
@@ -33,10 +36,14 @@ from nicegui import app, ui
 from applyops.adapters.inbound.ui import temas
 from applyops.adapters.inbound.ui.cliente import ApiNoDisponibleError, ApiRechazoError, ClienteApi
 from applyops.adapters.inbound.ui.comunes import (
+    FUENTES_CON_ATRIBUCION,
     Marcar,
+    fecha_hora_local,
+    nombre_fuente,
     pildora,
     tarjeta_desglose,
     tarjeta_error,
+    texto_tambien_en,
     tramo,
 )
 from applyops.adapters.inbound.ui.vista_cotizador import vista_cotizador
@@ -121,7 +128,8 @@ def fila_bandeja(oferta: dict[str, Any]) -> dict[str, Any]:
         "sueldo": texto_sueldo(oferta["sueldo_min_usd"], oferta["sueldo_max_usd"]),
         "seniority": SENIORITIES.get(oferta["seniority"] or "", "No indica"),
         "idioma": IDIOMAS.get(oferta.get("idioma") or "", oferta.get("idioma") or ""),
-        "fuente": oferta["fuente"],
+        "fuente": nombre_fuente(oferta["fuente"]),
+        "tambien_en": texto_tambien_en(oferta.get("tambien_en") or []),
         "descarte": oferta["descarte"],
     }
 
@@ -284,6 +292,8 @@ async def vista_bandeja(cliente: ClienteApi, marcar: Marcar) -> None:
                 tabla.add_slot(
                     "body-cell-titulo",
                     '<q-td :props="props"><div class="text-weight-medium">{{ props.value }}</div>'
+                    '<div v-if="props.row.tambien_en" class="ao-pildora inline-block q-mt-xs '
+                    'text-caption">{{ props.row.tambien_en }}</div>'
                     '<div v-if="props.row.descarte" class="ao-mute text-caption">'
                     "Descartada: {{ props.row.descarte }}</div></q-td>",
                 )
@@ -387,10 +397,15 @@ async def vista_detalle(cliente: ClienteApi, marcar: Marcar, clave: str) -> None
                         f"USD {texto_sueldo(o['sueldo_min_usd'], o['sueldo_max_usd'])}", "payments"
                     )
                     pildora(IDIOMAS.get(o.get("idioma") or "", "Idioma no indicado"), "translate")
-                    pildora(o["fuente"], "source")
+                    pildora(nombre_fuente(o["fuente"]), "source").mark("pildora-fuente")
             with ui.column().classes("items-center gap-0"):
                 ui.label(str(o["puntaje"])).classes(f"ao-puntaje {tramo(o['puntaje'])} text-h4")
                 ui.label("de 100").classes("ao-mute text-caption")
+        if o["fuente"] in FUENTES_CON_ATRIBUCION:
+            # Condición de uso de la API de la fuente: nombrarla y enlazar a su página.
+            ui.link(f"Vía {nombre_fuente(o['fuente'])}", o["url"], new_tab=True).classes(
+                "ao-dim"
+            ).mark("via-fuente")
         if o["descarte"]:
             ui.label(f"Descartada: {o['descarte']}").classes("text-warning text-weight-medium")
         if o.get("vencida_en"):
@@ -417,6 +432,14 @@ async def vista_detalle(cliente: ClienteApi, marcar: Marcar, clave: str) -> None
                 "ao-btn"
             ).props("flat")
             ui.label("ApplyOps no postula por ti: el clic final es tuyo.").classes("ao-mute")
+
+    if o.get("tambien_en"):
+        with ui.card().classes("ao-card w-full q-pa-md").mark("tambien-publicada"):
+            ui.label("También publicada en").classes("ao-titulo text-h6")
+            for otra in o["tambien_en"]:
+                ui.link(nombre_fuente(otra["fuente"]), otra["url"], new_tab=True).mark(
+                    f"tambien-{otra['clave']}"
+                )
 
     tarjeta_desglose(o["componentes"])
 
@@ -521,3 +544,46 @@ async def vista_ajustes(cliente: ClienteApi, marcar: Marcar, assets: temas.Asset
             + (f" · versión {estado['version']}" if estado["version"] else "")
         )
         ui.label(f"Base de datos: {'responde' if estado['base_de_datos'] else 'sin respuesta'}")
+    await _tarjeta_fuentes(cliente)
+
+
+def lineas_fuente(fuente: dict[str, Any]) -> list[str]:
+    """Líneas de una fuente en la tarjeta «Fuentes»: estado, última recolección y circuito."""
+    nombre = nombre_fuente(fuente["nombre"])
+    if not fuente["habilitada"]:
+        return [f"{nombre}: deshabilitada"]
+    ultima = fuente["ultima_recoleccion"]
+    if ultima is None:
+        recoleccion = "aún sin recolectar en este proceso"
+    else:
+        recoleccion = (
+            f"última: {ultima['encontradas']} encontradas, {ultima['nuevas']} nuevas"
+            f" ({fecha_hora_local(ultima['en'])})"
+        )
+        if ultima["error"]:
+            recoleccion += f" · error: {ultima['error']}"
+    circuito = fuente["circuito"]
+    if circuito["estado"] == "abierto":
+        estado = f"circuito abierto hasta {fecha_hora_local(circuito['hasta'])}"
+    else:
+        estado = "circuito cerrado"
+    return [f"{nombre}: habilitada", f"{recoleccion} · {estado}"]
+
+
+async def _tarjeta_fuentes(cliente: ClienteApi) -> None:
+    """Tarjeta «Fuentes»: qué fuentes de ofertas corren y cómo les fue la última vez."""
+    try:
+        fuentes = await cliente.listar_fuentes()
+    except (ApiNoDisponibleError, ApiRechazoError) as error:
+        fuentes, aviso = [], str(error)
+    else:
+        aviso = ""
+    with ui.card().classes("ao-card w-full q-pa-md").mark("estado-fuentes"):
+        ui.label("Fuentes").classes("ao-titulo text-h6")
+        if aviso:
+            ui.label(f"No se pudo leer el estado de las fuentes: {aviso}").classes("ao-dim")
+        for fuente in fuentes:
+            principal, *detalle = lineas_fuente(fuente)
+            ui.label(principal).classes("text-weight-medium").mark(f"fuente-{fuente['nombre']}")
+            for linea in detalle:
+                ui.label(linea).classes("ao-dim text-caption")

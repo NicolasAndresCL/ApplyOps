@@ -17,8 +17,9 @@ from typing import Any
 import httpx
 import pytest
 
-from applyops.adapters.outbound.getonboard import FuenteGetOnBoard, mapear_oferta, texto_plano
+from applyops.adapters.outbound.getonboard import FuenteGetOnBoard, mapear_oferta
 from applyops.adapters.outbound.http_resiliente import ClienteHttpResiliente
+from applyops.adapters.outbound.texto import texto_plano
 from applyops.domain.errores import FuenteNoDisponibleError
 from applyops.domain.oferta import Modalidad, Seniority
 

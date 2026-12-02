@@ -11,13 +11,16 @@ seguimiento de postulaciones (estado, siguientes, seguimiento y resumen semanal)
 0.8.0 el de los contratos de mantención (estado, plan, historial, horas) y las métricas y desde
 la 0.9.0 el del CV y la carta adaptados (versión generada con su contenido, sin los bytes de los
 PDF, y estado del redactor) y desde la 0.10.0 el de las oportunidades externas (bandeja, detalle con
-desglose, fuentes, resumen de la recolección y los ids que deja «Llevar al embudo»).
+desglose, fuentes, resumen de la recolección y los ids que deja «Llevar al embudo»). Desde la
+0.11.0 las ofertas traen `tambien_en` (la misma vacante en otras fuentes) y `GET /fuentes` el
+estado de cada fuente de ofertas: si está habilitada, su última recolección y su circuito.
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import asdict
 from datetime import date, datetime
 from typing import Literal
@@ -26,7 +29,7 @@ from pydantic import BaseModel, Field
 
 from applyops.application.documentos import EstadoRedactor
 from applyops.application.postulaciones import PostulacionConSeguimiento
-from applyops.application.recolectar import ResumenRecoleccion
+from applyops.application.recolectar import EstadoFuente, ResumenRecoleccion
 from applyops.application.registrar_manual import DatosOfertaManual
 from applyops.application.servicios.contratos import ContratoConResumen
 from applyops.application.servicios.embudo import DatosProspecto, OportunidadConProspecto
@@ -37,6 +40,7 @@ from applyops.application.servicios.oportunidades_externas import (
     ResumenRecoleccionOportunidades,
 )
 from applyops.domain.cv import DocumentoGenerado
+from applyops.domain.dedupe import OfertaAgrupada, OtraPublicacion
 from applyops.domain.oferta import Modalidad, Seniority
 from applyops.domain.postulaciones import EstadoPostulacion, ResumenSemanal
 from applyops.domain.scoring import OfertaPuntuada
@@ -95,8 +99,23 @@ class ComponenteSalida(BaseModel):
     detalle: str
 
 
+class PublicacionSalida(BaseModel):
+    """La misma vacante publicada en otra fuente (deduplicación, 0.11.0)."""
+
+    fuente: str
+    clave: str
+    url: str
+
+    @classmethod
+    def desde(cls, o: OtraPublicacion) -> PublicacionSalida:
+        return cls(fuente=o.fuente, clave=o.clave, url=o.url)
+
+
 class OfertaResumenSalida(BaseModel):
-    """Fila de la bandeja: lo necesario para decidir si abrir la oferta."""
+    """Fila de la bandeja: lo necesario para decidir si abrir la oferta.
+
+    `tambien_en` lista dónde más aparece la misma vacante (vacía si solo está en una fuente).
+    """
 
     clave: str
     fuente: str
@@ -114,9 +133,12 @@ class OfertaResumenSalida(BaseModel):
     descarte: str | None
     vista_en: datetime
     vencida_en: datetime | None = None
+    tambien_en: list[PublicacionSalida] = Field(default_factory=list)
 
     @classmethod
-    def desde(cls, p: OfertaPuntuada) -> OfertaResumenSalida:
+    def desde(
+        cls, p: OfertaPuntuada, tambien_en: Sequence[OtraPublicacion] = ()
+    ) -> OfertaResumenSalida:
         o = p.oferta
         return cls(
             clave=o.clave,
@@ -135,7 +157,12 @@ class OfertaResumenSalida(BaseModel):
             descarte=p.puntaje.descarte,
             vista_en=p.vista_en,
             vencida_en=p.vencida_en,
+            tambien_en=[PublicacionSalida.desde(x) for x in tambien_en],
         )
+
+    @classmethod
+    def desde_agrupada(cls, a: OfertaAgrupada) -> OfertaResumenSalida:
+        return cls.desde(a.representante, a.tambien_en)
 
 
 class OfertaDetalleSalida(OfertaResumenSalida):
@@ -145,8 +172,10 @@ class OfertaDetalleSalida(OfertaResumenSalida):
     componentes: list[ComponenteSalida]
 
     @classmethod
-    def desde(cls, p: OfertaPuntuada) -> OfertaDetalleSalida:
-        base = OfertaResumenSalida.desde(p).model_dump()
+    def desde(
+        cls, p: OfertaPuntuada, tambien_en: Sequence[OtraPublicacion] = ()
+    ) -> OfertaDetalleSalida:
+        base = OfertaResumenSalida.desde(p, tambien_en).model_dump()
         return cls(
             **base,
             descripcion=p.oferta.descripcion,
@@ -157,6 +186,10 @@ class OfertaDetalleSalida(OfertaResumenSalida):
                 for c in p.puntaje.componentes
             ],
         )
+
+    @classmethod
+    def desde_agrupada(cls, a: OfertaAgrupada) -> OfertaDetalleSalida:
+        return cls.desde(a.representante, a.tambien_en)
 
 
 class ResultadoFuenteSalida(BaseModel):
@@ -189,6 +222,55 @@ class ResumenRecoleccionSalida(BaseModel):
                 )
                 for x in r.resultados
             ],
+        )
+
+
+class CircuitoSalida(BaseModel):
+    """Estado del circuit breaker de una fuente: `cerrado` (corre) o `abierto` (se salta)."""
+
+    estado: Literal["cerrado", "abierto"]
+    hasta: datetime | None
+    fallos_seguidos: int
+
+
+class UltimaRecoleccionFuenteSalida(BaseModel):
+    """Lo que dejó la fuente en el último ciclo que corrió en este proceso."""
+
+    encontradas: int
+    nuevas: int
+    vencidas: int
+    error: str | None
+    en: datetime
+
+
+class FuenteOfertasSalida(BaseModel):
+    """Una fuente de ofertas: si está habilitada, su última recolección y su circuito."""
+
+    nombre: str
+    habilitada: bool
+    ultima_recoleccion: UltimaRecoleccionFuenteSalida | None
+    circuito: CircuitoSalida
+
+    @classmethod
+    def desde(cls, e: EstadoFuente) -> FuenteOfertasSalida:
+        ultima = None
+        if e.ultima is not None and e.ultima_en is not None:
+            ultima = UltimaRecoleccionFuenteSalida(
+                encontradas=e.ultima.encontradas,
+                nuevas=e.ultima.nuevas,
+                vencidas=e.ultima.vencidas,
+                error=e.ultima.error,
+                en=e.ultima_en,
+            )
+        return cls(
+            nombre=e.nombre,
+            habilitada=e.habilitada,
+            ultima_recoleccion=ultima,
+            circuito=CircuitoSalida(
+                estado="abierto" if e.circuito_abierto_hasta else "cerrado",
+                hasta=e.circuito_abierto_hasta,
+                fallos_seguidos=e.fallos_seguidos,
+            ),
         )
 
 

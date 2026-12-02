@@ -6,7 +6,7 @@ UI → HTTP → API completo, sin red ni servidor. `usuario_con_servicios` arran
 escenario del módulo Servicios ya sembrado (contratos, oportunidades ganadas y una en
 propuesta) para las vistas de contratos y el panel.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
 """
 
 from __future__ import annotations
@@ -52,8 +52,8 @@ def fuente() -> FuenteFalsa:
             "python": [
                 una_oferta(),
                 una_oferta(id_externo="2", titulo="Ventas Python"),  # descartada
-                una_oferta(id_externo="3", descripcion="Figma", sueldo_min_usd=None,
-                           sueldo_max_usd=None),
+                una_oferta(id_externo="3", titulo="Diseñador de producto", descripcion="Figma",
+                           sueldo_min_usd=None, sueldo_max_usd=None),
             ]
         },
     )  # fmt: skip

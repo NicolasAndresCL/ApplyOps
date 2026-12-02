@@ -16,7 +16,7 @@ desde la 0.8.0 los contratos de mantención (alta, estado, plan, horas), las mé
 la semana y la serie de MRR y desde la 0.9.0 la generación y descarga del CV y la carta
 (estado del redactor, versiones, generar con timeout de 2 minutos y bajar los PDF) y desde la
 0.10.0 las licitaciones y encargos freelance (bandeja, fuentes, detalle, recolectar y llevar al
-embudo).
+embudo) y desde la 0.11.0 el estado de las fuentes de ofertas (`GET /fuentes`).
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
 """
@@ -90,6 +90,11 @@ class ClienteApi:
 
     async def registrar_oferta(self, entrada: dict[str, Any]) -> dict[str, Any]:
         datos: dict[str, Any] = await self._pedir("POST", "/ofertas", json=entrada)
+        return datos
+
+    async def listar_fuentes(self) -> list[dict[str, Any]]:
+        """Estado de cada fuente de ofertas: habilitada, última recolección y circuito."""
+        datos: list[dict[str, Any]] = await self._pedir("GET", "/fuentes")
         return datos
 
     async def recolectar(self) -> dict[str, Any]:

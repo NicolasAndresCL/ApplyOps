@@ -1,6 +1,6 @@
 """API HTTP con el contenedor armado con fakes: contrato de respuestas y errores.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-11-25
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ from applyops.domain.errores import ApplyOpsError, RecoleccionEnCursoError
 from applyops.main import crear_app
 from tests.fakes import (
     AHORA,
+    FuenteCaida,
     FuenteFalsa,
     RepoEnMemoria,
     contenedor_de_prueba,
@@ -45,7 +46,11 @@ def cliente(repo: RepoEnMemoria) -> Iterator[TestClient]:
                 una_oferta(),
                 una_oferta(id_externo="2", titulo="Ventas Python"),  # descartada
                 una_oferta(
-                    id_externo="3", descripcion="Figma", sueldo_max_usd=None, sueldo_min_usd=None
+                    id_externo="3",
+                    titulo="Diseñador de producto",  # otro título: si no, se agruparía con la 1
+                    descripcion="Figma",
+                    sueldo_max_usd=None,
+                    sueldo_min_usd=None,
                 ),
             ]
         },
@@ -283,3 +288,72 @@ def test_http_exception_5xx_no_filtra_detalle_y_405_conserva_allow(repo: RepoEnM
     assert "db-1" not in respuesta.text
     assert respuesta.json()["error"]["codigo"] == "error_interno"
     assert "GET" in metodo.headers["allow"]
+
+
+# ---------------------------------------------------------------------------------------------
+# 0.11.0: dedupe (`tambien_en`) y GET /fuentes
+# ---------------------------------------------------------------------------------------------
+
+
+def _cliente_con_duplicada(repo: RepoEnMemoria) -> TestClient:
+    getonboard = FuenteFalsa("getonboard", {"python": [una_oferta(fuente="getonboard")]})
+    remotive = FuenteFalsa(
+        "remotive",
+        {"python": [una_oferta(fuente="remotive", url="https://remotive.com/remote-jobs/x/1")]},
+    )
+    return TestClient(_app(repo, [getonboard, remotive]), raise_server_exceptions=False)
+
+
+def test_la_bandeja_agrupa_la_misma_vacante_y_lista_tambien_en(repo: RepoEnMemoria) -> None:
+    with _cliente_con_duplicada(repo) as c:
+        c.post("/recolecciones")
+        bandeja = c.get("/ofertas").json()
+
+    assert len(bandeja) == 1
+    assert len(bandeja[0]["tambien_en"]) == 1
+    otra = bandeja[0]["tambien_en"][0]
+    assert set(otra) == {"fuente", "clave", "url"}
+    assert otra["fuente"] != bandeja[0]["fuente"]
+
+
+def test_el_detalle_trae_las_otras_publicaciones(repo: RepoEnMemoria) -> None:
+    with _cliente_con_duplicada(repo) as c:
+        c.post("/recolecciones")
+        detalle = c.get("/ofertas/remotive:1").json()
+
+    assert detalle["clave"] == "remotive:1"
+    assert [p["clave"] for p in detalle["tambien_en"]] == ["getonboard:1"]
+
+
+def test_una_oferta_sin_duplicados_trae_tambien_en_vacio(cliente: TestClient) -> None:
+    cliente.post("/recolecciones")
+    assert cliente.get("/ofertas/falsa:1").json()["tambien_en"] == []
+
+
+def test_fuentes_lista_estado_circuito_y_ultima_recoleccion(repo: RepoEnMemoria) -> None:
+    sana = FuenteFalsa("sana", {"python": [una_oferta(fuente="sana")]})
+    caida = FuenteCaida()
+    recolectar = RecolectarOfertas(
+        [sana, caida], repo, un_perfil(), reloj=lambda: AHORA, deshabilitadas=("remotive",)
+    )
+    with TestClient(crear_app(contenedor_de_prueba(repo, recolectar=recolectar))) as c:
+        antes = c.get("/fuentes").json()
+        assert antes[0]["ultima_recoleccion"] is None
+        for _ in range(4):  # el 4.º ciclo ya encuentra el circuito abierto
+            c.post("/recolecciones")
+        fuentes = {f["nombre"]: f for f in c.get("/fuentes").json()}
+
+    assert set(fuentes) == {"sana", "caida", "remotive"}
+    assert fuentes["sana"]["habilitada"] is True
+    assert fuentes["sana"]["circuito"] == {"estado": "cerrado", "hasta": None, "fallos_seguidos": 0}
+    assert fuentes["sana"]["ultima_recoleccion"]["error"] is None
+    assert fuentes["caida"]["circuito"]["estado"] == "abierto"
+    assert fuentes["caida"]["circuito"]["fallos_seguidos"] == 3
+    assert fuentes["caida"]["circuito"]["hasta"] is not None
+    assert fuentes["caida"]["ultima_recoleccion"]["error"].startswith("circuito abierto")
+    assert fuentes["remotive"] == {
+        "nombre": "remotive",
+        "habilitada": False,
+        "ultima_recoleccion": None,
+        "circuito": {"estado": "cerrado", "hasta": None, "fallos_seguidos": 0},
+    }

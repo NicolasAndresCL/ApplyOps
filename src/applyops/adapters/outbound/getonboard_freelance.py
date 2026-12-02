@@ -35,9 +35,9 @@ from applyops.adapters.outbound.getonboard import (
     _entero_o_none,
     _fecha,
     _validar_pagina,
-    texto_plano,
 )
 from applyops.adapters.outbound.http_resiliente import ClienteHttpResiliente
+from applyops.adapters.outbound.texto import texto_plano
 from applyops.domain.errores import FuenteNoDisponibleError, OportunidadExternaInvalidaError
 from applyops.domain.servicios.oportunidades_externas import (
     FUENTE_GETONBOARD_FREELANCE,

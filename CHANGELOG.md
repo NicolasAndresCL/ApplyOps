@@ -6,6 +6,26 @@ Todos los cambios relevantes de ApplyOps. Formato
 
 ## [Sin publicar]
 
+## [0.11.0] — 2026-12-02
+
+Hito 5: **más fuentes de ofertas, deduplicación y circuit breaker**. Remotive, Himalayas y los job boards de
+Greenhouse, Lever y Ashby de las empresas objetivo se suman a Get on Board; la misma vacante en varias fuentes se
+muestra una vez ([ADR 0008](docs/adr/0008-mas-fuentes-y-dedupe.md)).
+
+### Añadido
+- (minor) **Remotive**: una descarga cada 6 horas como mínimo (su API pide máx. 4 al día), filtrada por consulta en
+  el cliente; enlace y mención «Vía Remotive», como exigen sus condiciones.
+- (minor) **Himalayas**: búsqueda por palabra clave con tope de páginas, «Vía Himalayas»; sus ofertas vencen según
+  su `expiryDate`.
+- (minor) **Empresas objetivo** en `perfil/empresas_objetivo.yaml` (gitignored; `.example` versionado) y fuentes
+  **Greenhouse**, **Lever** y **Ashby** para ellas.
+- (minor) **Deduplicación**: columna `grupo` (migración `0009`, rellena lo ya guardado); la bandeja muestra una
+  oferta por grupo con «También en: …» y el detalle lista dónde más está publicada (`tambien_en` en la API).
+- (minor) **Circuit breaker** por fuente (3 ciclos fallidos seguidos → 30 minutos sin consultarla).
+- (minor) `GET /fuentes` y tarjeta **Fuentes** en Ajustes: habilitada, última recolección y estado del circuito.
+- Variables `REMOTIVE_HABILITADA`, `REMOTIVE_INTERVALO_HORAS`, `HIMALAYAS_HABILITADA`, `HIMALAYAS_MAX_PAGINAS` y
+  `EMPRESAS_OBJETIVO_PATH`.
+
 ## [0.10.0] — 2026-12-02
 
 Servicios: **fuentes de oportunidades con puntaje explicable**. Licitaciones de Mercado Público (con ticket

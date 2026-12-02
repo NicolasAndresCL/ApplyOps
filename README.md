@@ -1,17 +1,18 @@
 # ApplyOps — búsqueda de trabajo continua, dirigida y con el clic final humano
 
 [![CI](https://github.com/NicolasAndresCL/ApplyOps/actions/workflows/ci.yml/badge.svg)](https://github.com/NicolasAndresCL/ApplyOps/actions/workflows/ci.yml)
-![Versión](https://img.shields.io/badge/versi%C3%B3n-0.10.0-blue)
+![Versión](https://img.shields.io/badge/versi%C3%B3n-0.11.0-blue)
 ![Python](https://img.shields.io/badge/python-3.14-3776AB)
 
 | | |
 |---|---|
-| **Versión** | 0.10.0 |
+| **Versión** | 0.11.0 |
 | **Fecha** | 2 de diciembre de 2026 |
 | **Autor** | [Nicolás Andrés Cano Leal](#autor) |
 
 ApplyOps automatiza **lo que conviene automatizar** de una búsqueda de trabajo: **recolectar ofertas**
-de fuentes con API pública, **puntuarlas contra el perfil** (stack, sueldo, modalidad, seniority,
+de fuentes con API pública (Get on Board, Remotive, Himalayas y los job boards de tus empresas objetivo en
+Greenhouse, Lever y Ashby; la misma vacante en varias fuentes se muestra una vez), **puntuarlas contra el perfil** (stack, sueldo, modalidad, seniority,
 idioma) con un desglose que explica cada punto, **generar CV y carta adaptados** a cada una (en PDF, solo con
 hechos de tu perfil: Claude reordena y redacta si hay API key, y un validador rechaza lo inventado) y **llevar
 el seguimiento** (postulada, entrevista, respuesta, con recordatorio a los 7 días y resumen semanal contra
@@ -44,7 +45,7 @@ anota lo que hiciste y la propuesta la envías tú
 | 2 | UI NiceGUI: bandeja priorizada, detalle con desglose, carga manual (LinkedIn, Indeed…) y temas | ✅ 0.3.0 |
 | 3 | CV y carta adaptados (plantilla + Claude, sin inventar hechos) → PDF | ✅ 0.9.0 |
 | 4 | Seguimiento: estados, historial, recordatorios, resumen semanal | ✅ 0.7.0 |
-| 5 | Más fuentes y ATS de empresas objetivo, circuit breaker, métricas | ⏳ |
+| 5 | Más fuentes (Remotive, Himalayas) y ATS de empresas objetivo, deduplicación, circuit breaker | ✅ 0.11.0 |
 | 6 | Despliegue en el VPS (Traefik, backups, aviso diario por Telegram vía n8n) | ⏳ |
 | S | Servicios: embudo de prospectos (✅ 0.5.0), cotizador (✅ 0.6.0), contratos, MRR y panel (✅ 0.8.0), fuentes de oportunidades con puntaje (✅ 0.10.0), sin contacto automatizado ([ADR 0003](docs/adr/0003-embudo-comercial-sin-contacto-automatizado.md)) | ⏳ |
 
@@ -63,6 +64,8 @@ ApplyOps/
 │   │   ├── puertos.py           # Protocol: FuenteOfertas, RepoOfertas, RepoPostulaciones, RedactorCv…
 │   │   ├── errores.py           # errores tipados; cada uno con su `codigo`
 │   │   ├── semanas.py           # semana_que_contiene(): lunes a lunes en hora de Chile
+│   │   ├── dedupe.py            # grupo_de() y agrupar(): una oferta por vacante, «también en» el resto
+│   │   ├── empresas.py          # empresas objetivo y su ATS (greenhouse, lever, ashby)
 │   │   └── servicios/           # embudo.py · cotizacion.py (cotizar()) · contratos.py (mrr_en(), horas) · metricas.py · oportunidades_externas.py (puntuar_oportunidad()) · puertos.py
 │   ├── application/
 │   │   ├── recolectar.py        # recorre fuentes, deduplica, puntúa y guarda; degrada por fuente
@@ -88,6 +91,11 @@ ApplyOps/
 │   │   │   └── main.py          # composition root de la UI
 │   │   └── outbound/
 │   │       ├── getonboard.py        # adaptador Get on Board (contrato verificado con fixtures reales)
+│   │       ├── remotive.py          # una descarga cada ≥ 6 h (máx. 4 al día), filtro por consulta en el cliente
+│   │       ├── himalayas.py         # búsqueda por palabra clave con tope de páginas; vence por expiryDate
+│   │       ├── ats.py               # Greenhouse, Lever y Ashby para las empresas objetivo
+│   │       ├── empresas_objetivo_yaml.py # carga perfil/empresas_objetivo.yaml
+│   │       ├── sueldos.py · ubicacion.py · texto.py · cache_ttl.py · mapeo.py # normalización común de fuentes
 │   │       ├── getonboard_freelance.py # encargos freelance de Get on Board (modalidad 3)
 │   │       ├── mercadopublico.py    # licitaciones con ticket (SecretStr, redactado); detalle por código de a uno
 │   │       ├── criterios_oportunidades_yaml.py # carga y valida perfil/oportunidades.yaml
@@ -106,11 +114,11 @@ ApplyOps/
 │   ├── infra/                   # settings, logs JSON, motor de BD, recolección programada
 │   └── main.py                  # composition root: único lugar que conoce las clases concretas
 ├── migrations/                  # Alembic; la URL sale de DATABASE_URL, nunca del .ini
-├── perfil/                      # busqueda, perfil (CV), catalogo_servicios y oportunidades: .example versionados; los reales no
+├── perfil/                      # busqueda, perfil (CV), catalogo_servicios, oportunidades y empresas_objetivo: .example versionados; los reales no
 ├── assets/temas/                # imágenes de los personajes: NO versionadas (derechos de autor)
 ├── scripts/                     # ci_local.ps1 (clon del CI) · importar_temas_jaime.ps1
 ├── tests/{unit,integration,ui}  # ui: NiceGUI simulado contra la API real sobre fakes
-├── docs/adr/                    # 0001 fuentes legítimas y clic humano · 0002 scoring explicable · 0003 embudo sin contacto automatizado · 0004 seguimiento de postulaciones · 0005 contratos y MRR · 0006 CV y carta con hechos verificables · 0007 fuentes de oportunidades y scoring
+├── docs/adr/                    # 0001 fuentes legítimas y clic humano · 0002 scoring explicable · 0003 embudo sin contacto automatizado · 0004 seguimiento de postulaciones · 0005 contratos y MRR · 0006 CV y carta con hechos verificables · 0007 fuentes de oportunidades y scoring · 0008 más fuentes y dedupe
 ├── docs/runbooks/               # fuente-sin-datos
 ├── Dockerfile                   # multi-stage, no-root, HEALTHCHECK a /health
 └── docker-compose.yml           # api + PostgreSQL 16 con healthcheck; migra al arrancar
@@ -167,6 +175,7 @@ python -m applyops.adapters.inbound.ui.main               # UI en :8080 (otra te
 | GET | `/ofertas/{clave}` | Detalle con descripción y desglose del puntaje. |
 | POST | `/ofertas` | Carga a mano una oferta (LinkedIn, Indeed…); 201 con la oferta puntuada. La misma URL actualiza. |
 | POST | `/recolecciones` | Recolecta de todas las fuentes y devuelve el resumen por fuente. |
+| GET | `/fuentes` | Cada fuente de ofertas: habilitada, última recolección y estado del circuit breaker. |
 | GET | `/postulaciones` | Postulaciones, actividad más reciente primero. Query: `estado`, `seguimiento=true` (solo las que tocan seguimiento). |
 | POST | `/postulaciones` | Empieza a seguir una oferta (`oferta_clave`, `nota` opcional): nace «guardada» con la foto de la oferta; 201. |
 | GET | `/postulaciones/resumen-semanal` | Resumen de la semana (lunes a lunes, hora de Chile) que contiene `semana` (fecha; por defecto hoy). |
@@ -245,10 +254,12 @@ Cada respuesta trae `X-Correlation-ID` (se respeta el que envíe el cliente) y l
 
 - **Bandeja:** ofertas de mayor a menor puntaje, con color por tramo (≥ 75 alto, ≥ 50 medio), filtro de
   puntaje mínimo, **idioma que pide la oferta** (Get on Board no lo publica en ~6 de cada 10: esas salen con
-  «No indica»), «Ver descartadas» (con su motivo) y **Recolectar ahora**.
+  «No indica»), «Ver descartadas» (con su motivo) y **Recolectar ahora**. Una vacante publicada en varias fuentes
+  sale una vez, con la pastilla «También en: …».
 - **Detalle:** datos de la oferta, **por qué tiene ese puntaje** (una barra por componente con su
   explicación) y **Abrir la oferta para postular**, que lleva al portal: el clic final es tuyo. Con
-  **Seguir postulación** empiezas a llevar su seguimiento (o **Ver postulación** si ya la sigues).
+  **Seguir postulación** empiezas a llevar su seguimiento (o **Ver postulación** si ya la sigues). Muestra la
+  fuente («Vía Remotive» / «Vía Himalayas» con su enlace, como piden sus condiciones) y dónde más está publicada.
 - **Postulaciones:** arriba, el resumen de la semana (postuladas contra la meta 5–10, entrevistas, ofertas,
   tasa de respuesta y cuántas tocan seguimiento); abajo, la lista con filtro por estado y «Solo toca
   seguimiento». En el detalle se registra cada avance con una nota (cerrar como rechazada o retirada admite
@@ -279,7 +290,8 @@ Cada respuesta trae `X-Correlation-ID` (se respeta el que envíe el cliente) y l
   efectiva del mes (en amarillo bajo tu mínimo). Desde una oportunidad ganada, «Abrir contrato de mantención».
 - **Panel:** la semana del embudo (contactos contra la meta de 25, reuniones, propuestas, ganadas, desarrollo
   facturado, altas y bajas), el MRR, un gráfico de 12 meses con la meta punteada y los avisos que piden atención.
-- **Ajustes:** elegir tema (se recuerda por navegador) y ver el estado de la API y de la base.
+- **Ajustes:** elegir tema (se recuerda por navegador), ver el estado de la API y de la base, y el de cada fuente
+  (habilitada, última recolección y circuito).
 - **Temas** copiados de Jaime: 🏴‍☠️ Mugiwara y 🌞 Gear 5 (Luffy), ⚔️ Esmeralda (Zoro) y ⚡ Shingeki (Eren,
   por defecto). Las figuras y emblemas tienen derechos de autor y **no se versionan**:
   `scripts/importar_temas_jaime.ps1` los copia desde tu Jaime local a `assets/temas/`. Sin ellos, cada tema
@@ -333,6 +345,9 @@ la descarta con su motivo.
 | `HTTP_REINTENTOS` | api | `3` | Intentos ante 429/5xx/red (1–6). |
 | `GETONBOARD_URL_BASE` | api | `https://www.getonbrd.com/api/v0` | Base de la API de Get on Board. |
 | `GETONBOARD_MAX_PAGINAS` | api | `4` | Páginas de 50 por consulta. |
+| `REMOTIVE_HABILITADA` / `REMOTIVE_INTERVALO_HORAS` | api | `true` / `6` | Remotive y cada cuánto se descarga (mínimo 6: su API pide máx. 4 al día). |
+| `HIMALAYAS_HABILITADA` / `HIMALAYAS_MAX_PAGINAS` | api | `true` / `2` | Himalayas y páginas de 20 por consulta. |
+| `EMPRESAS_OBJETIVO_PATH` | api | `perfil/empresas_objetivo.yaml` | Empresas cuyo job board (Greenhouse, Lever, Ashby) se consulta; si no existe, usa el ejemplo. |
 | `LOG_LEVEL` | api, ui | `INFO` | Nivel de logs. |
 | `API_URL` | ui | `http://127.0.0.1:8000` (Compose: `http://api:8000`) | Dónde está la API. |
 | `UI_HOST` / `UI_PUERTO` | ui | `127.0.0.1` / `8080` | Dónde escucha la UI. |
@@ -405,6 +420,10 @@ corrida con **0 nuevas** (idempotente).
 - **Cotizar es una función pura, como puntuar.** `cotizar(catalogo, seleccion)` da siempre lo mismo y avisa
   si la tarifa efectiva (total / horas en el peor caso) cae bajo tu mínimo. La oportunidad guarda la
   selección, no los montos: se recalcula con el catálogo vigente (la propuesta enviada es la que vale).
+- **Cada fuente con sus condiciones** ([ADR 0008](docs/adr/0008-mas-fuentes-y-dedupe.md)): Remotive se consulta
+  cada 6 horas como mínimo y se enlaza; Himalayas se atribuye y sus ofertas salen al vencer; los ATS solo para las
+  empresas que eliges. RemoteOK quedó fuera. La misma vacante en varias fuentes se agrupa (no se borra) y una
+  fuente que falla 3 ciclos seguidos descansa 30 minutos (circuit breaker).
 - **Hexagonal desde el día uno.** Cada fuente es un adaptador detrás del mismo puerto: agregar una no
   toca el scoring ni la API, y los casos de uso se testean con fakes, sin red.
 
@@ -417,4 +436,4 @@ Backend Engineer → SRE | Python · Django · Kubernetes · Terraform · CI/CD
 - Portafolio: [nicolasandrescl.github.io](https://nicolasandrescl.github.io/)
 - Correo: [nicolas.cano.leal@gmail.com](mailto:nicolas.cano.leal@gmail.com)
 
-ApplyOps v0.10.0 · 2 de diciembre de 2026
+ApplyOps v0.11.0 · 2 de diciembre de 2026
