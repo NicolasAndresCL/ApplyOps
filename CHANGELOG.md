@@ -6,6 +6,37 @@ Todos los cambios relevantes de ApplyOps. Formato
 
 ## [Sin publicar]
 
+## [0.9.0] — 2026-12-01
+
+Hito 3: **CV y carta adaptados a cada postulación**, en PDF y solo con hechos del perfil. Claude reordena y
+redacta si hay API key; un validador rechaza lo inventado y, si algo falla, se usa la plantilla
+([ADR 0006](docs/adr/0006-cv-y-carta-con-hechos-verificables.md)).
+
+### Añadido
+- (minor) **Perfil del CV** en `perfil/perfil.yaml` (gitignored; `perfil/perfil.example.yaml` versionado con datos
+  ficticios): persona, resumen base, experiencias, proyectos, habilidades, formación, idiomas y certificaciones en
+  español e inglés. Cada logro tiene un id, sus tecnologías y etiquetas.
+- (minor) **Selección determinística** (`domain/cv.py`): elige entre 2 y 5 logros por experiencia según lo que pide
+  la oferta, mantiene el orden cronológico de los trabajos, ordena los proyectos por relevancia (máximo 3) y pone
+  primero las habilidades pedidas.
+- (minor) **Redacción híbrida**: sin `ANTHROPIC_API_KEY`, plantilla en español o inglés que cita los logros
+  literalmente; con la key, Claude (`claude-opus-5-5` por defecto, `CLAUDE_MODELO`) redacta el resumen y la carta
+  con salida estructurada y cita los ids de los hechos. Al prompt no van el correo, el teléfono ni los enlaces.
+- (minor) **Validador** (`domain/cv_redaccion.py`, `validar_redaccion()`): rechaza cifras y tecnologías que no
+  estén en el perfil, ids inexistentes o ninguno, y textos demasiado largos. Si Claude falla (timeout, 429, 5xx,
+  rechazo, respuesta cortada o JSON inválido) o el validador encuentra algo, se usa la plantilla y la versión
+  guarda el origen y el motivo.
+- (minor) **PDF con fpdf2** (Python puro): CV inspirado en el diseño del CV v2 y carta de una página.
+- (minor) **Versiones guardadas por postulación** (tabla `documentos_postulacion`, migración `0007`) con el
+  contenido, los hechos citados y los bytes de los dos PDF. Borrar la postulación borra sus documentos.
+- (minor) API: `POST/GET /postulaciones/{id}/documentos`, `GET /documentos/{id}`, `GET /documentos/{id}/cv.pdf` y
+  `/carta.pdf`, `GET /documentos/redactor`. Errores `perfil_cv_no_configurado` (409), `perfil_cv_invalido` (422) y
+  `documento_no_encontrado` (404).
+- (minor) UI: tarjeta **CV y carta** en el detalle de la postulación (quién redacta, idioma, generar, versiones,
+  ver el texto y bajar los PDF).
+- Variables `PERFIL_CV_PATH`, `ANTHROPIC_API_KEY`, `CLAUDE_MODELO`, `CLAUDE_TIMEOUT_SEGUNDOS` y
+  `CLAUDE_REINTENTOS`. Dependencias `anthropic` y `fpdf2` (y `pypdf` para los tests).
+
 ## [0.8.0] — 2026-12-01
 
 Módulo Servicios: **contratos de mantención, MRR, horas y panel semanal**. Lo que se vende ya se puede medir

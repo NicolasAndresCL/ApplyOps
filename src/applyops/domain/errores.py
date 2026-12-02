@@ -7,7 +7,9 @@ cortar según el tipo, sin inspeccionar mensajes.
 Desde la 0.5.0 suma los errores del embudo comercial (prospectos, oportunidades
 y transiciones de etapa) desde la 0.6.0 los del cotizador y desde la 0.7.0 los del seguimiento
 de postulaciones (inválida, no encontrada y duplicada) y desde la 0.8.0 los de los
-contratos de mantención (inválido, no encontrado, duplicado y oportunidad no ganada).
+contratos de mantención (inválido, no encontrado, duplicado y oportunidad no ganada) y desde la
+0.9.0 los del CV y la carta adaptados (perfil sin configurar o inválido, documento no
+encontrado y el interno de redacción no disponible, que dispara el respaldo a plantilla).
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
 """
@@ -172,6 +174,48 @@ class ContratoDuplicadoError(ApplyOpsError):
     def __init__(self, oportunidad_id: str) -> None:
         super().__init__(f"La oportunidad {oportunidad_id!r} ya tiene un contrato sin terminar")
         self.oportunidad_id = oportunidad_id
+
+
+class PerfilCvNoConfiguradoError(ApplyOpsError):
+    """No existe `perfil/perfil.yaml`: sin los hechos del CV no hay nada que adaptar."""
+
+    codigo = "perfil_cv_no_configurado"
+
+    def __init__(self, ruta: str) -> None:
+        super().__init__(
+            f"No existe {ruta}: copia perfil/perfil.example.yaml a perfil/perfil.yaml "
+            "y complétalo con tus datos"
+        )
+        self.ruta = ruta
+
+
+class PerfilCvInvalidoError(ApplyOpsError):
+    """El perfil del CV está mal escrito (YAML roto, campo faltante, ids repetidos)."""
+
+    codigo = "perfil_cv_invalido"
+
+
+class DocumentoNoEncontradoError(ApplyOpsError):
+    """No existe un documento generado con ese id."""
+
+    codigo = "documento_no_encontrado"
+
+    def __init__(self, id: str) -> None:
+        super().__init__(f"No existe el documento {id!r}")
+        self.id = id
+
+
+class RedaccionNoDisponibleError(ApplyOpsError):
+    """Claude no pudo redactar (red, límite, rechazo, formato). Provoca el respaldo a plantilla.
+
+    Es INTERNO: el caso de uso lo captura y anota `motivo`; nunca llega a HTTP.
+    """
+
+    codigo = "redaccion_no_disponible"
+
+    def __init__(self, motivo: str) -> None:
+        super().__init__(motivo)
+        self.motivo = motivo
 
 
 class OportunidadNoGanadaError(ApplyOpsError):

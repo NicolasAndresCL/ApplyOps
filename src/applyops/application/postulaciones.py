@@ -6,7 +6,8 @@ FOTO de la oferta (título, empresa, URL) para que la postulación siga legible
 aunque la oferta venza. El reloj y el generador de ids se inyectan para que los
 tests sean deterministas. La semana del resumen la calcula `domain/semanas.py`
 (lunes a lunes en la zona horaria del usuario, no en UTC: un domingo 23:30 en
-Chile ya es lunes en UTC).
+Chile ya es lunes en UTC). Desde la 0.9.0, borrar una postulación borra antes los
+CV y cartas que se generaron para ella (repo de documentos inyectado, opcional).
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
 """
@@ -29,7 +30,7 @@ from applyops.domain.postulaciones import (
     resumir_semana,
     toca_seguimiento,
 )
-from applyops.domain.puertos import RepoOfertas, RepoPostulaciones
+from applyops.domain.puertos import RepoDocumentos, RepoOfertas, RepoPostulaciones
 from applyops.domain.semanas import semana_que_contiene
 
 logger = logging.getLogger(__name__)
@@ -61,12 +62,14 @@ class SeguirPostulaciones:
         reloj: Callable[[], datetime],
         generar_id: Callable[[], str] = _id_aleatorio,
         zona: ZoneInfo | None = None,
+        repo_documentos: RepoDocumentos | None = None,
     ) -> None:
         self._repo = repo
         self._repo_ofertas = repo_ofertas
         self._reloj = reloj
         self._generar_id = generar_id
         self._zona = zona if zona is not None else ZoneInfo(ZONA_DEFECTO)
+        self._repo_documentos = repo_documentos
 
     def _con_seguimiento(self, p: Postulacion) -> PostulacionConSeguimiento:
         return PostulacionConSeguimiento(
@@ -141,6 +144,13 @@ class SeguirPostulaciones:
         return [v for v in vistas if v.toca_seguimiento] if solo_seguimiento else vistas
 
     def borrar(self, id: str) -> None:
+        """Borra la postulación y, ANTES, sus documentos generados (no hay FK que lo haga).
+
+        Lanza `PostulacionNoEncontradaError` sin tocar nada si no existe.
+        """
+        self._repo.obtener(id)
+        if self._repo_documentos is not None:
+            self._repo_documentos.borrar_por_postulacion(id)
         self._repo.borrar(id)
         logger.info("Postulación borrada", extra={"postulacion_id": id})
 

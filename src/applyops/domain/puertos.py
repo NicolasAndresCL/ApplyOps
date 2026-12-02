@@ -3,7 +3,9 @@
 Los casos de uso dependen de estos `Protocol`, nunca de httpx ni de
 SQLAlchemy. Cada fuente de ofertas y cada base de datos es un adaptador que
 los implementa; en los tests se reemplazan por fakes en memoria. Desde la 0.7.0
-incluye `RepoPostulaciones`, la persistencia del seguimiento de postulaciones.
+incluye `RepoPostulaciones`, la persistencia del seguimiento de postulaciones. Desde la
+0.9.0 suma los del CV y la carta: `FuentePerfilCv` (los hechos), `RedactorCv` (Claude, opcional),
+`GeneradorPdf` y `RepoDocumentos` (las versiones generadas con sus PDF).
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-01
 """
@@ -15,6 +17,13 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
+from applyops.domain.cv import (
+    ContenidoDocumentos,
+    ContextoRedaccion,
+    DocumentoGenerado,
+    PerfilCv,
+    Redaccion,
+)
 from applyops.domain.oferta import Oferta
 from applyops.domain.postulaciones import EstadoPostulacion, Postulacion
 from applyops.domain.scoring import OfertaPuntuada
@@ -142,4 +151,52 @@ class RepoPostulaciones(Protocol):
 
     def borrar(self, id: str) -> None:
         """Borrado real. Lanza `PostulacionNoEncontradaError` si no existe."""
+        ...
+
+
+class FuentePerfilCv(Protocol):
+    """De dónde salen los hechos del CV (hoy `perfil/perfil.yaml`)."""
+
+    def cargar(self) -> PerfilCv:
+        """El perfil vigente (se relee si el archivo cambió).
+
+        Lanza `PerfilCvNoConfiguradoError` si no existe y `PerfilCvInvalidoError` si está mal.
+        """
+        ...
+
+
+class RedactorCv(Protocol):
+    """Quien reescribe el resumen y la carta con los hechos dados (hoy, Claude)."""
+
+    @property
+    def modelo(self) -> str: ...
+
+    def redactar(self, contexto: ContextoRedaccion) -> Redaccion:
+        """Lanza `RedaccionNoDisponibleError` (con el motivo) si no pudo: red, límite, formato."""
+        ...
+
+
+class GeneradorPdf(Protocol):
+    """Pinta el contenido en los dos PDF."""
+
+    def cv(self, contenido: ContenidoDocumentos) -> bytes: ...
+
+    def carta(self, contenido: ContenidoDocumentos) -> bytes: ...
+
+
+class RepoDocumentos(Protocol):
+    """Versiones generadas por postulación, con los bytes de ambos PDF."""
+
+    def guardar(self, documento: DocumentoGenerado) -> None: ...
+
+    def obtener(self, id: str) -> DocumentoGenerado:
+        """Lanza `DocumentoNoEncontradoError` si no existe."""
+        ...
+
+    def listar_por_postulacion(self, postulacion_id: str) -> list[DocumentoGenerado]:
+        """Las versiones de esa postulación, la más nueva primero."""
+        ...
+
+    def borrar_por_postulacion(self, postulacion_id: str) -> int:
+        """Borrado real de todas sus versiones; devuelve cuántas. Sin versiones no es error."""
         ...

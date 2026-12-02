@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "applyops"
-version = "0.8.0"
+version = "0.9.0"
 description = "Búsqueda de trabajo continua y dirigida: recolecta ofertas, las puntúa contra el perfil, adapta CV y carta y lleva el seguimiento. El clic de postular es humano."
 readme = "README.md"
 requires-python = ">=3.14"
@@ -21,6 +21,8 @@ dependencies = [
     "pyyaml>=6.0",
     "nicegui>=4.1",
     "tzdata>=2024.1",  # base de zonas horarias: Windows y la imagen slim de Docker no la traen
+    "anthropic>=2.0",  # redacción del CV y la carta con Claude (opcional en ejecución: sin clave, plantilla)
+    "fpdf2>=2.8",  # PDF en Python puro: sin fuentes ni binarios que versionar
 ]
 
 [project.optional-dependencies]
@@ -31,6 +33,7 @@ dev = [
     "ruff>=0.14",
     "mypy>=1.18",
     "types-PyYAML",
+    "pypdf>=5.0",  # lee el texto de los PDF generados en los tests
 ]
 
 [tool.setuptools.packages.find]

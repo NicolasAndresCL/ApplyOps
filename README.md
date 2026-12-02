@@ -1,18 +1,19 @@
 # ApplyOps — búsqueda de trabajo continua, dirigida y con el clic final humano
 
 [![CI](https://github.com/NicolasAndresCL/ApplyOps/actions/workflows/ci.yml/badge.svg)](https://github.com/NicolasAndresCL/ApplyOps/actions/workflows/ci.yml)
-![Versión](https://img.shields.io/badge/versi%C3%B3n-0.8.0-blue)
+![Versión](https://img.shields.io/badge/versi%C3%B3n-0.9.0-blue)
 ![Python](https://img.shields.io/badge/python-3.14-3776AB)
 
 | | |
 |---|---|
-| **Versión** | 0.8.0 |
+| **Versión** | 0.9.0 |
 | **Fecha** | 1 de diciembre de 2026 |
 | **Autor** | [Nicolás Andrés Cano Leal](#autor) |
 
 ApplyOps automatiza **lo que conviene automatizar** de una búsqueda de trabajo: **recolectar ofertas**
 de fuentes con API pública, **puntuarlas contra el perfil** (stack, sueldo, modalidad, seniority,
-idioma) con un desglose que explica cada punto, **generar CV y carta adaptados** a cada una y **llevar
+idioma) con un desglose que explica cada punto, **generar CV y carta adaptados** a cada una (en PDF, solo con
+hechos de tu perfil: Claude reordena y redacta si hay API key, y un validador rechaza lo inventado) y **llevar
 el seguimiento** (postulada, entrevista, respuesta, con recordatorio a los 7 días y resumen semanal contra
 la meta de 5–10 postulaciones). Lo que **no** hace es postular: el clic final
 siempre lo da una persona ([ADR 0001](docs/adr/0001-fuentes-legitimas-y-clic-humano.md)).
@@ -34,14 +35,14 @@ anota lo que hiciste y la propuesta la envías tú
 - **Todo dockerizado:** imagen multi-stage no-root y Docker Compose (UI + API + PostgreSQL).
 
 **Fuente de verdad:** la tabla `ofertas` en PostgreSQL. Los criterios de búsqueda viven en
-`perfil/busqueda.yaml`.
+`perfil/busqueda.yaml`; los hechos del CV, en `perfil/perfil.yaml`.
 
 | Hito | Entrega | Estado |
 |---|---|---|
 | 0 | Esqueleto, CI, Docker | ✅ 0.1.0 |
 | 1 | Recolección Get on Board + scoring + API | ✅ 0.2.0 |
 | 2 | UI NiceGUI: bandeja priorizada, detalle con desglose, carga manual (LinkedIn, Indeed…) y temas | ✅ 0.3.0 |
-| 3 | CV y carta adaptados (plantilla + Claude, sin inventar hechos) → PDF | ⏳ |
+| 3 | CV y carta adaptados (plantilla + Claude, sin inventar hechos) → PDF | ✅ 0.9.0 |
 | 4 | Seguimiento: estados, historial, recordatorios, resumen semanal | ✅ 0.7.0 |
 | 5 | Más fuentes y ATS de empresas objetivo, circuit breaker, métricas | ⏳ |
 | 6 | Despliegue en el VPS (Traefik, backups, aviso diario por Telegram vía n8n) | ⏳ |
@@ -57,7 +58,9 @@ ApplyOps/
 │   │   ├── perfil.py            # criterios de búsqueda y pesos (deben sumar 100)
 │   │   ├── scoring.py           # puntuar(): función pura, desglose explicable
 │   │   ├── postulaciones.py     # estados, historial, toca_seguimiento() y resumir_semana() puros
-│   │   ├── puertos.py           # Protocol: FuenteOfertas, RepoOfertas, RepoPostulaciones
+│   │   ├── cv.py                # PerfilCv (hechos con id), seleccionar() por la oferta, DocumentoGenerado
+│   │   ├── cv_redaccion.py      # validar_redaccion() (cifras, tecnologías, ids) y la plantilla es/en
+│   │   ├── puertos.py           # Protocol: FuenteOfertas, RepoOfertas, RepoPostulaciones, RedactorCv…
 │   │   ├── errores.py           # errores tipados; cada uno con su `codigo`
 │   │   ├── semanas.py           # semana_que_contiene(): lunes a lunes en hora de Chile
 │   │   └── servicios/           # embudo.py · cotizacion.py (cotizar()) · contratos.py (mrr_en(), horas) · metricas.py · puertos.py
@@ -66,6 +69,7 @@ ApplyOps/
 │   │   ├── registrar_manual.py  # oferta copiada a mano; clave = hash de la URL sin rastreo
 │   │   ├── consultar.py         # bandeja priorizada y detalle
 │   │   ├── postulaciones.py     # SeguirPostulaciones: foto de la oferta, estados, semana en hora de Chile
+│   │   ├── documentos.py        # GenerarDocumentos: selecciona, redacta (Claude o plantilla), valida, PDF
 │   │   └── servicios/           # embudo.py (GestionarEmbudo) · cotizador.py · contratos.py (GestionarContratos, métricas)
 │   ├── adapters/
 │   │   ├── inbound/api/         # routers FastAPI, esquemas (contrato), errores, correlation id
@@ -75,6 +79,7 @@ ApplyOps/
 │   │   │   ├── vistas_embudo.py # kanban por etapa y detalle de oportunidad con historial
 │   │   │   ├── vista_cotizador.py # cotización en vivo, guardado y propuesta copiable
 │   │   │   ├── vistas_postulaciones.py # resumen semanal, «toca seguimiento», estados e historial
+│   │   │   ├── vistas_documentos.py # tarjeta «CV y carta»: generar, versiones y descarga de los PDF
 │   │   │   ├── vistas_contratos.py # MRR contra la meta, estados, cambio de plan, horas e historial
 │   │   │   ├── vista_panel.py   # métricas de la semana, MRR y gráfico SVG de 12 meses, avisos
 │   │   │   ├── comunes.py       # piezas compartidas: pildora, tarjeta_error, Marcar
@@ -87,16 +92,20 @@ ApplyOps/
 │   │       ├── repo_embudo_sqlalchemy.py # prospectos y oportunidades; borrado real en cascada
 │   │       ├── repo_postulaciones_sqlalchemy.py # una por oferta (UNIQUE → 409); historial en JSON
 │   │       ├── repo_contratos_sqlalchemy.py # historial y horas en JSON; borrado por prospecto
+│   │       ├── repo_documentos_sqlalchemy.py # versiones de CV y carta con sus PDF, por postulación
+│   │       ├── redactor_claude.py   # SDK anthropic, salida estructurada; todo fallo → plantilla
+│   │       ├── pdf_fpdf.py          # CV y carta en PDF con fpdf2 (Python puro)
+│   │       ├── perfil_cv_yaml.py    # carga y valida perfil/perfil.yaml (hechos del CV, es/en)
 │   │       ├── catalogo_yaml.py     # carga y valida perfil/catalogo_servicios.yaml
 │   │       └── perfil_yaml.py       # carga y valida perfil/busqueda.yaml con Pydantic
 │   ├── infra/                   # settings, logs JSON, motor de BD, recolección programada
 │   └── main.py                  # composition root: único lugar que conoce las clases concretas
 ├── migrations/                  # Alembic; la URL sale de DATABASE_URL, nunca del .ini
-├── perfil/                      # busqueda y catalogo_servicios: .example versionados; los reales no
+├── perfil/                      # busqueda, perfil (CV) y catalogo_servicios: .example versionados; los reales no
 ├── assets/temas/                # imágenes de los personajes: NO versionadas (derechos de autor)
 ├── scripts/                     # ci_local.ps1 (clon del CI) · importar_temas_jaime.ps1
 ├── tests/{unit,integration,ui}  # ui: NiceGUI simulado contra la API real sobre fakes
-├── docs/adr/                    # 0001 fuentes legítimas y clic humano · 0002 scoring explicable · 0003 embudo sin contacto automatizado · 0004 seguimiento de postulaciones · 0005 contratos y MRR
+├── docs/adr/                    # 0001 fuentes legítimas y clic humano · 0002 scoring explicable · 0003 embudo sin contacto automatizado · 0004 seguimiento de postulaciones · 0005 contratos y MRR · 0006 CV y carta con hechos verificables
 ├── docs/runbooks/               # fuente-sin-datos
 ├── Dockerfile                   # multi-stage, no-root, HEALTHCHECK a /health
 └── docker-compose.yml           # api + PostgreSQL 16 con healthcheck; migra al arrancar
@@ -160,6 +169,11 @@ python -m applyops.adapters.inbound.ui.main               # UI en :8080 (otra te
 | POST | `/postulaciones/{id}/estado` | Registra el paso a otro estado (`destino`, `nota`, `motivo` opcional al cerrar). |
 | POST | `/postulaciones/{id}/notas` | Suma una nota (p. ej. una ronda de entrevista); reinicia el plazo de seguimiento. |
 | GET | `/ofertas/{clave}/postulacion` | La postulación de esa oferta, o 404 si aún no se sigue. |
+| POST | `/postulaciones/{id}/documentos` | Genera y guarda CV y carta adaptados (`idioma`: `es`, `en` o automático por la oferta; `usar_claude`). 201 con el contenido, el `origen` (`claude` o `plantilla`) y el `motivo_respaldo`. |
+| GET | `/postulaciones/{id}/documentos` | Versiones generadas para esa postulación, la más nueva primero. |
+| GET | `/documentos/{id}` | Una versión: contenido, hechos citados, origen y modelo. |
+| GET | `/documentos/{id}/cv.pdf` · `/documentos/{id}/carta.pdf` | El PDF guardado, como descarga (`CV_<Empresa>_<fecha>.pdf`). |
+| GET | `/documentos/redactor` | Si el perfil del CV está configurado y quién redacta (`claude` con su modelo, o `plantilla`). |
 | GET / POST | `/prospectos` | Lista (más recientes primero) o registra un prospecto: empresa, canal y contacto comercial. |
 | DELETE | `/prospectos/{id}` | Borrado real del prospecto y sus oportunidades (solicitud de supresión); 204. |
 | GET | `/oportunidades` | Embudo con su prospecto; query `etapa` para una sola columna. |
@@ -202,6 +216,9 @@ Todo error tiene la misma forma; el cliente distingue por `codigo`:
 | `contrato_invalido` | 422 | Fecha efectiva hacia atrás, mismo plan, terminar sin motivo u horas fuera de rango. |
 | `contrato_duplicado` | 409 | La oportunidad ya tiene un contrato sin terminar. |
 | `oportunidad_no_ganada` | 409 | Solo una oportunidad en «ganado» abre contrato. |
+| `perfil_cv_no_configurado` | 409 | No existe `perfil/perfil.yaml`: copiar el `.example` y completarlo. |
+| `perfil_cv_invalido` | 422 | El perfil del CV está mal escrito (YAML roto, campo faltante, ids repetidos). |
+| `documento_no_encontrado` | 404 | El id del documento generado no existe. |
 | `cotizacion_invalida` | 422 | Paquete, extra o plan que no está en el catálogo. |
 | `cotizacion_no_guardada` | 404 | La oportunidad aún no tiene cotización. |
 | `ruta_no_encontrada` / `metodo_no_permitido` | 404 / 405 | La ruta o el método no existen. |
@@ -223,6 +240,10 @@ Cada respuesta trae `X-Correlation-ID` (se respeta el que envíe el cliente) y l
   motivo), se anotan las rondas de entrevista, se ve el historial y se puede borrar. Tras **7 días** sin
   actividad en postulada, entrevista u oferta aparece la insignia **Toca seguimiento**: el aviso es solo en la
   app y escribirle a la empresa lo haces tú.
+- **CV y carta** (en el detalle de la postulación): dice quién redacta (Claude con su modelo, o la plantilla si
+  no hay `ANTHROPIC_API_KEY`), elige idioma (automático, español o inglés) y genera. Cada versión queda guardada
+  con su fecha, idioma y origen; si se usó la plantilla, dice por qué. «Ver resumen y carta» muestra el texto, y
+  **Bajar CV** / **Bajar carta** descargan el PDF exacto de esa versión. Enviarlo y postular lo haces tú.
 - **Cargar oferta:** formulario para ofertas de portales sin API; la API la puntúa igual que a las
   recolectadas.
 - **Embudo:** kanban con una columna por etapa (identificado → contactado → reunión → propuesta →
@@ -275,6 +296,10 @@ ofertas cargadas a mano nunca vencen.
 | **`DATABASE_URL`** | api | — (Compose la arma) | URL SQLAlchemy (`postgresql+psycopg://…`). |
 | `PERFIL_BUSQUEDA_PATH` | api | `perfil/busqueda.yaml` | Criterios de scoring; si no existe, usa el ejemplo y lo avisa. |
 | `CATALOGO_SERVICIOS_PATH` | api | `perfil/catalogo_servicios.yaml` | Precios del cotizador; si no existe, usa el ejemplo y lo avisa. |
+| `PERFIL_CV_PATH` | api | `perfil/perfil.yaml` | Hechos del CV (es/en). Si no existe, la app arranca igual y generar responde `perfil_cv_no_configurado`. |
+| `ANTHROPIC_API_KEY` | api | vacía | Activa la redacción con Claude; vacía = plantilla. Costo estimado: unos centavos de dólar por generación. |
+| `CLAUDE_MODELO` | api | `claude-opus-5-5` | Modelo que redacta. |
+| `CLAUDE_TIMEOUT_SEGUNDOS` / `CLAUDE_REINTENTOS` | api | `60` / `2` | Timeout y reintentos del SDK (429, 5xx y red); al agotarse, plantilla. |
 | `RECOLECCION_INTERVALO_HORAS` | api | `0` | Cada cuántas horas recolectar sola; `0` = solo manual. |
 | `HTTP_TIMEOUT_SEGUNDOS` | api | `15` | Timeout de cada llamada a una fuente. |
 | `HTTP_REINTENTOS` | api | `3` | Intentos ante 429/5xx/red (1–6). |
@@ -294,7 +319,7 @@ nuevo con Python 3.14 (el runner solo ve lo versionado):
 
 1. `ruff check` y `ruff format --check`.
 2. `mypy` estricto (con el plugin de Pydantic).
-3. `pytest` con cobertura mínima del **80 %**: hoy **510 tests, 97 %**, en ~35 s. En CI los de
+3. `pytest` con cobertura mínima del **80 %**: hoy **688 tests, 97 %**, en ~75 s. En CI los de
    integración corren contra **PostgreSQL 16** (`DATABASE_URL_TEST`); en local, contra SQLite si no está
    definida. El esquema de prueba se crea **con las migraciones**, y un test compara modelos y
    migraciones. Los de la UI usan el `User` simulado de NiceGUI hablando por `httpx.ASGITransport` con la
@@ -336,6 +361,12 @@ corrida con **0 nuevas** (idempotente).
   ([ADR 0005](docs/adr/0005-contratos-de-mantencion-y-mrr.md)): el precio se copia al firmar, cada cambio lleva
   fecha efectiva que no puede ir hacia atrás y `mrr_en(día)` reproduce el historial, así el MRR de un mes pasado
   no cambia al editar el contrato de hoy. La capacidad avisa, no bloquea.
+- **El CV no inventa nada** ([ADR 0006](docs/adr/0006-cv-y-carta-con-hechos-verificables.md)): los hechos salen
+  solo de `perfil/perfil.yaml`, cada uno con id. La selección de logros es determinística; Claude solo reordena y
+  redacta, cita los ids que usa y su texto pasa por `validar_redaccion()`, que rechaza cifras, tecnologías o ids
+  que no estén en el perfil. Si Claude falla o el validador encuentra algo, se usa la plantilla y queda anotado
+  el motivo. Al prompt no van el correo, el teléfono ni los enlaces. Cada versión se guarda con sus PDF (fpdf2,
+  Python puro: igual en Windows, Docker y CI).
 - **Gráficos en SVG desde el servidor, no ECharts:** NiceGUI importa `ui.echart` de forma perezosa y su módulo
   no llegaba al import map cuando el gráfico se creaba después de pedir los datos; el panel quedaba en blanco.
   El SVG es una función pura testeable y toma los colores del tema por variables CSS.
@@ -354,4 +385,4 @@ Backend Engineer → SRE | Python · Django · Kubernetes · Terraform · CI/CD
 - Portafolio: [nicolasandrescl.github.io](https://nicolasandrescl.github.io/)
 - Correo: [nicolas.cano.leal@gmail.com](mailto:nicolas.cano.leal@gmail.com)
 
-ApplyOps v0.8.0 · 1 de diciembre de 2026
+ApplyOps v0.9.0 · 1 de diciembre de 2026
