@@ -27,6 +27,44 @@ jobs:
       - run: ruff format --check .
       - run: mypy
 
+  infra:
+    # Sin `needs`: corre en paralelo con el lint (es rápido y no depende de Python).
+    # El nombre es el que exige el ruleset de main (infra/terraform/github): no cambiarlo sin
+    # actualizar `checks_requeridos` y aplicar, o ningún PR podrá mergearse.
+    name: Infraestructura como código
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Kubernetes — kustomize build + kubeconform (sin clúster)
+        run: |
+          # Los secretos reales no se versionan: el ejemplo basta para validar el render.
+          for ov in local vps; do
+            cp "deploy/k8s/overlays/$ov/secretos.env.example" "deploy/k8s/overlays/$ov/secretos.env"
+            echo "::group::overlay $ov"
+            kubectl kustomize "deploy/k8s/overlays/$ov" \
+              | docker run --rm -i ghcr.io/yannh/kubeconform:v0.8.0 \
+                  -strict -summary -kubernetes-version 1.34.1 -
+            echo "::endgroup::"
+          done
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.14.0
+          terraform_wrapper: false
+      - name: Terraform — formato, init sin backend y validate
+        working-directory: infra/terraform/github
+        run: |
+          terraform fmt -check -recursive -diff
+          terraform init -backend=false -input=false
+          terraform validate
+      - uses: terraform-linters/setup-tflint@v6
+        with:
+          tflint_version: v0.66.0
+      - name: Terraform — tflint
+        working-directory: infra/terraform/github
+        run: |
+          tflint --init
+          tflint --format compact
+
   test:
     name: Tests contra PostgreSQL
     needs: lint
