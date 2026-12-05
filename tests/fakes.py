@@ -22,7 +22,7 @@ Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 from __future__ import annotations
 
 import itertools
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -839,6 +839,14 @@ class RepoOportunidadesEnMemoria:
                     vencida_en=None,
                 )
         return nuevas
+
+    def actualizar_puntajes(self, puntajes: Mapping[str, Puntaje]) -> int:
+        actualizadas = 0
+        for clave, puntaje in puntajes.items():
+            if clave in self.filas:
+                self.filas[clave] = replace(self.filas[clave], puntaje=puntaje)
+                actualizadas += 1
+        return actualizadas
 
     def marcar_vencidas(self, fuente: str, vigentes: Collection[str], momento: datetime) -> int:
         vencidas = 0

@@ -34,6 +34,10 @@ cancela las tareas programadas y espera EN PARALELO (un solo tope, `drenaje_s`) 
 recolector tenga un ciclo en curso, manual incluido; si alguno no termina, no se cierran el cliente
 HTTP ni el motor (revisión Sourcery, PR #16). Con token, el OpenAPI declara el esquema Bearer.
 
+Desde la 0.14.0, al arrancar re-puntúa las oportunidades vigentes con los criterios recién leídos
+(`_repuntuar_al_arrancar`: tarea aparte con reintentos espaciados, cancelada al apagar); un fallo
+se avisa y no impide arrancar.
+
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
 
@@ -113,6 +117,7 @@ from applyops.application.servicios.oportunidades_externas import (
     LlevarAlEmbudo,
     RecolectarOportunidades,
 )
+from applyops.domain.errores import RecoleccionOportunidadesEnCursoError
 from applyops.domain.puertos import FuenteOfertas
 from applyops.domain.servicios.puertos import FuenteOportunidades
 from applyops.infra.db import crear_motor, crear_sesiones
@@ -130,7 +135,8 @@ class OpcionesApi:
     """Lo que la app necesita además del contenedor. Por defecto: lo de un entorno local.
 
     `cupos_por_hora` usa las claves de `proteccion.CUPO_DE` (`recolecciones`, `documentos`);
-    0 = sin límite. Sin `token`, la API no pide autenticación.
+    0 = sin límite. Sin `token`, la API no pide autenticación. `esperas_repuntuar_s`: antes de cada
+    intento de re-puntuar al arrancar (el primero inmediato); los tests los acortan.
     """
 
     intervalo_horas: float = 0
@@ -140,6 +146,7 @@ class OpcionesApi:
         default_factory=lambda: {"recolecciones": 0, "documentos": 0}
     )
     drenaje_s: float = 30
+    esperas_repuntuar_s: tuple[float, ...] = (0, 5, 15, 60, 300)
 
     @classmethod
     def desde_settings(cls, settings: Settings) -> OpcionesApi:
@@ -157,6 +164,33 @@ class OpcionesApi:
 
 def _ahora() -> datetime:
     return datetime.now(UTC)
+
+
+async def _repuntuar_al_arrancar(
+    recolector: RecolectarOportunidades, esperas_s: Sequence[float]
+) -> None:
+    """Re-puntúa lo guardado con los criterios recién leídos, reintentando si la base no responde.
+
+    Corre como tarea aparte: no demora el arranque y se cancela al apagar como las programadas.
+    Si hay una recolección en curso, se deja: ella re-puntúa al terminar.
+    """
+    for intento, espera in enumerate(esperas_s, start=1):
+        await asyncio.sleep(espera)
+        try:
+            await asyncio.to_thread(recolector.repuntuar)
+            return
+        except RecoleccionOportunidadesEnCursoError:
+            return
+        except Exception:
+            logger.warning(
+                "No se pudieron re-puntuar las oportunidades al arrancar",
+                extra={"intento": intento, "de": len(esperas_s)},
+                exc_info=True,
+            )
+    logger.error(
+        "Re-puntuar al arrancar se rindió: se reintentará en la próxima recolección",
+        extra={"intentos": len(esperas_s)},
+    )
 
 
 def _armar_fuentes_ofertas(
@@ -336,7 +370,16 @@ def crear_app(contenedor: Contenedor | None = None, opciones: OpcionesApi | None
 
     @asynccontextmanager
     async def ciclo_de_vida(_: FastAPI) -> AsyncIterator[None]:
-        tareas: list[asyncio.Task[None]] = []
+        # Los criterios se leen al arrancar: re-puntuar deja la bandeja ordenada sin esperar a una
+        # recolección (que puede ser solo manual). En segundo plano y con reintentos: si la base aún
+        # no responde, la API arranca igual (`/ready` dirá lo de la base) y lo vuelve a intentar.
+        tareas: list[asyncio.Task[None]] = [
+            asyncio.create_task(
+                _repuntuar_al_arrancar(
+                    contenedor.recolectar_oportunidades, opciones.esperas_repuntuar_s
+                )
+            )
+        ]
         for recolector, horas, nombre in programadas:
             if horas > 0:
                 tareas.append(

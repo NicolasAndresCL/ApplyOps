@@ -10,6 +10,9 @@ Las fechas se guardan en UTC (las de Mercado Público llegan con zona `America/S
 las devuelve sin zona: al leer se les vuelve a poner UTC. Los textos se recortan al largo de su
 columna para que una fuente verbosa no tumbe el guardado en PostgreSQL.
 
+Desde la 0.14.0 `actualizar_puntajes` reescribe solo las columnas del puntaje (re-puntuar), en
+tandas de `TANDA_CLAVES` claves por consulta.
+
 Desde la 0.12.0 `listar` aplica `vistas_desde` sobre `vista_por_primera_vez`, antes del límite.
 Orden de `listar`: puntaje desc → cierra antes → publicada más reciente → clave. La fecha de
 publicación desempata los encargos freelance, que casi nunca traen cierre ni monto y empataban
@@ -20,7 +23,7 @@ Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
@@ -30,8 +33,15 @@ from sqlalchemy.orm import Session, sessionmaker
 from applyops.adapters.outbound.modelos_sqlalchemy import OportunidadExternaFila
 from applyops.domain.errores import OportunidadExternaNoEncontradaError
 from applyops.domain.scoring import Componente, Puntaje
-from applyops.domain.servicios.oportunidades_externas import OportunidadExterna, OportunidadPuntuada
+from applyops.domain.servicios.oportunidades_externas import (
+    LARGO_MAXIMO_TITULO,
+    OportunidadExterna,
+    OportunidadPuntuada,
+)
 from applyops.domain.servicios.puertos import FiltroOportunidades
+
+# Claves por `IN (...)` al re-puntuar: lejos del límite de parámetros de SQLite y PostgreSQL.
+TANDA_CLAVES = 500
 
 
 class RepoOportunidadesExternasSqlAlchemy:
@@ -99,6 +109,20 @@ class RepoOportunidadesExternasSqlAlchemy:
         with self._sesiones() as sesion:
             return [_a_dominio(f) for f in sesion.scalars(consulta)]
 
+    def actualizar_puntajes(self, puntajes: Mapping[str, Puntaje]) -> int:
+        claves = list(puntajes)
+        actualizadas = 0
+        with self._sesiones.begin() as sesion:
+            for i in range(0, len(claves), TANDA_CLAVES):
+                tanda = claves[i : i + TANDA_CLAVES]
+                consulta = select(OportunidadExternaFila).where(
+                    OportunidadExternaFila.clave.in_(tanda)
+                )
+                for fila in sesion.scalars(consulta):
+                    _copiar_puntaje(puntajes[fila.clave], fila)
+                    actualizadas += 1
+        return actualizadas
+
     def obtener(self, clave: str) -> OportunidadPuntuada:
         with self._sesiones() as sesion:
             fila = sesion.get(OportunidadExternaFila, clave)
@@ -118,7 +142,7 @@ def _copiar(puntuada: OportunidadPuntuada, fila: OportunidadExternaFila) -> None
     o, p = puntuada.oportunidad, puntuada.puntaje
     fila.fuente = o.fuente
     fila.id_externo = o.id_externo
-    fila.titulo = o.titulo[:500]
+    fila.titulo = o.titulo[:LARGO_MAXIMO_TITULO]
     fila.descripcion = o.descripcion
     fila.comprador = o.comprador[:510]
     fila.unidad = o.unidad[:510] if o.unidad else None
@@ -129,11 +153,15 @@ def _copiar(puntuada: OportunidadPuntuada, fila: OportunidadExternaFila) -> None
     fila.publicada_en = _a_utc_o_none(o.publicada_en)
     fila.cierra_en = _a_utc_o_none(o.cierra_en)
     fila.url = o.url
-    fila.puntaje = p.total
-    fila.descarte = p.descarte[:300] if p.descarte else None
-    fila.componentes = [_componente_a_json(c) for c in p.componentes]
+    _copiar_puntaje(p, fila)
     fila.vista_por_ultima_vez = _a_utc(puntuada.vista_por_ultima_vez)
     fila.vencida_en = None  # si se guarda, la fuente la trajo: está vigente
+
+
+def _copiar_puntaje(puntaje: Puntaje, fila: OportunidadExternaFila) -> None:
+    fila.puntaje = puntaje.total
+    fila.descarte = puntaje.descarte[:300] if puntaje.descarte else None
+    fila.componentes = [_componente_a_json(c) for c in puntaje.componentes]
 
 
 def _componente_a_json(c: Componente) -> dict[str, Any]:

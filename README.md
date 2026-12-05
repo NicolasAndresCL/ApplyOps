@@ -1,12 +1,12 @@
 # ApplyOps — búsqueda de trabajo continua, dirigida y con el clic final humano
 
 [![CI](https://github.com/NicolasAndresCL/ApplyOps/actions/workflows/ci.yml/badge.svg)](https://github.com/NicolasAndresCL/ApplyOps/actions/workflows/ci.yml)
-![Versión](https://img.shields.io/badge/versi%C3%B3n-0.13.0-blue)
+![Versión](https://img.shields.io/badge/versi%C3%B3n-0.14.0-blue)
 ![Python](https://img.shields.io/badge/python-3.14-3776AB)
 
 | | |
 |---|---|
-| **Versión** | 0.13.0 |
+| **Versión** | 0.14.0 |
 | **Fecha** | 5 de diciembre de 2026 |
 | **Autor** | [Nicolás Andrés Cano Leal](#autor) |
 
@@ -46,7 +46,7 @@ anota lo que hiciste y la propuesta la envías tú
 | 3 | CV y carta adaptados (plantilla + Claude, sin inventar hechos) → PDF | ✅ 0.9.0 |
 | 4 | Seguimiento: estados, historial, recordatorios, resumen semanal | ✅ 0.7.0 |
 | 5 | Más fuentes (Remotive, Himalayas) y ATS de empresas objetivo, deduplicación, circuit breaker | ✅ 0.11.0 |
-| 6 | Despliegue en el VPS. Lado de la app (token, límites de frecuencia, `/metrics`, access log JSON, drenaje al apagar, `GET /avisos/diario` para n8n) ✅ 0.12.0; manifiestos de Kubernetes (k3s), protección de `main` en Terraform y pipeline Jenkins ✅ 0.13.0; falta el VPS (RAM), respaldos programados y el flujo de n8n | ⏳ |
+| 6 | Despliegue en el VPS. Lado de la app (token, límites de frecuencia, `/metrics`, access log JSON, drenaje al apagar, `GET /avisos/diario` para n8n) ✅ 0.12.0; manifiestos de Kubernetes (k3s), protección de `main` en Terraform y pipeline Jenkins ✅ 0.13.0; imagen publicada por tag en GHCR ✅ 0.14.0; falta el VPS (RAM), respaldos programados y el flujo de n8n | ⏳ |
 | S | Servicios: embudo de prospectos (✅ 0.5.0), cotizador (✅ 0.6.0), contratos, MRR y panel (✅ 0.8.0), fuentes de oportunidades con puntaje (✅ 0.10.0), sin contacto automatizado ([ADR 0003](docs/adr/0003-embudo-comercial-sin-contacto-automatizado.md)) | ⏳ |
 
 ## Arquitectura
@@ -362,7 +362,8 @@ ofertas cargadas a mano nunca vencen.
 **Oportunidades de Servicios** (`perfil/oportunidades.yaml`, [ADR 0007](docs/adr/0007-fuentes-de-oportunidades-y-scoring.md)):
 palabras clave 50 (con peso y sinónimos; una palabra en el **título** pesa `multiplicador_titulo` veces más,
 ×2 por defecto, porque el título dice de qué es el encargo y la descripción suele listar todo el stack), monto
-dentro de tu rango por moneda 25, días hasta el cierre 15 y región 10. Lo desconocido vale la mitad; una palabra excluida en el título o un tipo de licitación no permitido
+dentro de tu rango por moneda 25, días hasta el cierre 15 y región 10. Cambiar los criterios y reiniciar la API
+re-puntúa todo lo guardado; cada recolección re-puntúa además lo vigente que no trajo. Lo desconocido vale la mitad; una palabra excluida en el título o un tipo de licitación no permitido
 la descarta con su motivo.
 
 ## Variables de entorno
@@ -407,7 +408,7 @@ nuevo con Python 3.14 (el runner solo ve lo versionado):
 
 1. `ruff check` y `ruff format --check`.
 2. `mypy` estricto (con el plugin de Pydantic).
-3. `pytest` con cobertura mínima del **80 %**: hoy **1166 tests, 98 %**, en ~2 a 4 min según la carga de la máquina. En CI los de
+3. `pytest` con cobertura mínima del **80 %**: hoy **1186 tests, 98 %**, en ~2 a 4 min según la carga de la máquina. En CI los de
    integración corren contra **PostgreSQL 16** (`DATABASE_URL_TEST`); en local, contra SQLite si no está
    definida. El esquema de prueba se crea **con las migraciones**, y un test compara modelos y
    migraciones. Los de la UI usan el `User` simulado de NiceGUI hablando por `httpx.ASGITransport` con la
@@ -497,4 +498,4 @@ Backend Engineer → SRE | Python · Django · Kubernetes · Terraform · CI/CD
 - Portafolio: [nicolasandrescl.github.io](https://nicolasandrescl.github.io/)
 - Correo: [nicolas.cano.leal@gmail.com](mailto:nicolas.cano.leal@gmail.com)
 
-ApplyOps v0.13.0 · 5 de diciembre de 2026
+ApplyOps v0.14.0 · 5 de diciembre de 2026

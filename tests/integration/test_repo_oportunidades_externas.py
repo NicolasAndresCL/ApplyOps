@@ -3,7 +3,9 @@
 Cubre la idempotencia, que releer no pisa la primera vez vista ni el vínculo con el embudo, el
 vencimiento por fuente, el orden y los filtros de la bandeja, las fechas con zona y el recorte de
 textos largos. La 0008 se compara contra los modelos en `test_repo_sqlalchemy.py`. Desde el
-2026-12-05 también el desempate por fecha de publicación cuando no hay cierre.
+2026-12-05 también el desempate por fecha de publicación cuando no hay cierre, y
+`actualizar_puntajes` (re-puntuar): solo cambia el puntaje, ignora claves inexistentes y trabaja
+por tandas.
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
@@ -13,8 +15,11 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
+from sqlalchemy import event
+from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from applyops.adapters.outbound import repo_oportunidades_externas_sqlalchemy as modulo_repo
 from applyops.adapters.outbound.repo_oportunidades_externas_sqlalchemy import (
     RepoOportunidadesExternasSqlAlchemy,
 )
@@ -234,3 +239,62 @@ def test_listar_filtra_vistas_desde_antes_del_limite(
     filtro = FiltroOportunidades(limite=1, vistas_desde=AHORA - timedelta(hours=24))
 
     assert [p.oportunidad.id_externo for p in repo.listar(filtro)] == ["nueva"]
+
+
+def test_actualizar_puntajes_solo_cambia_el_puntaje(
+    repo: RepoOportunidadesExternasSqlAlchemy,
+) -> None:
+    externa = una_externa()
+    repo.guardar([_puntuada(externa)])
+    repo.marcar_en_embudo(externa.clave, "op-1")
+    antes = repo.obtener(externa.clave)
+    descarte = puntuar_oportunidad(externa, un_criterios(palabras_excluidas=("software",)), AHORA)
+
+    assert (
+        repo.actualizar_puntajes({externa.clave: descarte, "mercadopublico:no-existe": descarte})
+        == 1
+    )
+
+    despues = repo.obtener(externa.clave)
+    assert despues.puntaje == descarte
+    assert despues.descartada_motivo == "El título contiene «software»"
+    assert despues.oportunidad == antes.oportunidad
+    assert (despues.vista_por_primera_vez, despues.vista_por_ultima_vez) == (
+        antes.vista_por_primera_vez,
+        antes.vista_por_ultima_vez,
+    )
+    assert (despues.oportunidad_embudo_id, despues.vencida_en) == ("op-1", None)
+
+
+def test_actualizar_puntajes_por_tandas(
+    repo: RepoOportunidadesExternasSqlAlchemy, motor: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(modulo_repo, "TANDA_CLAVES", 2)
+    externas = [una_externa(id_externo=str(i)) for i in range(5)]
+    repo.guardar([_puntuada(e) for e in externas])
+    cero = puntuar_oportunidad(externas[0], un_criterios(palabras_excluidas=("software",)), AHORA)
+    selects: list[int] = []
+
+    def contar(_conn, _cursor, sentencia, parametros, _contexto, _many):  # type: ignore[no-untyped-def]
+        if (
+            sentencia.lstrip().upper().startswith("SELECT")
+            and "oportunidades_externas" in sentencia
+        ):
+            selects.append(len(parametros) if isinstance(parametros, (list, tuple, dict)) else 0)
+
+    event.listen(motor, "before_cursor_execute", contar)
+    try:
+        assert repo.actualizar_puntajes({e.clave: cero for e in externas}) == 5
+    finally:
+        event.remove(motor, "before_cursor_execute", contar)
+    # 5 claves en tandas de 2 = 3 consultas, ninguna con más de 2 claves (Sourcery, PR #24).
+    assert len(selects) == 3
+    assert max(selects) <= 2
+    assert {repo.obtener(e.clave).puntaje.total for e in externas} == {0}
+    assert repo.actualizar_puntajes({}) == 0
+
+
+def test_listar_sin_limite_trae_todas(repo: RepoOportunidadesExternasSqlAlchemy) -> None:
+    repo.guardar([_puntuada(una_externa(id_externo=str(i))) for i in range(60)])
+    assert len(repo.listar(FiltroOportunidades())) == 50
+    assert len(repo.listar(FiltroOportunidades(limite=None))) == 60
