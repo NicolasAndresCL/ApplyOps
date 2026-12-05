@@ -13,15 +13,24 @@ oportunidades (0 = solo manual). Desde la 0.11.0, las fuentes nuevas de ofertas:
 Himalayas (habilitada, máximo de páginas por consulta) y la ruta de las empresas objetivo cuyos
 tableros de Greenhouse, Lever y Ashby se siguen directo.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
+Desde la 0.12.0 (hito 6, parte que no necesita el VPS), lo necesario para exponer la API: el token
+de acceso (`API_TOKEN`, `SecretStr`, ≥ 32 caracteres; vacío = sin autenticación, solo localhost),
+`API_EXIGIR_TOKEN` para que un despliegue sin token NO arranque, los límites de frecuencia de las
+rutas caras (recolecciones y generación del CV) y el tiempo de drenaje al apagar.
+
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-04
 """
 
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Self
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Un token más corto se adivina: 32 caracteres de `secrets.token_urlsafe` ≈ 190 bits.
+LARGO_MINIMO_TOKEN = 32
 
 
 class Settings(BaseSettings):
@@ -67,6 +76,33 @@ class Settings(BaseSettings):
     # Tableros de empleo de las empresas objetivo (Greenhouse, Lever, Ashby). Sin el archivo real
     # se usa el ejemplo versionado.
     empresas_objetivo_path: Path = Path("perfil/empresas_objetivo.yaml")
+    # Exposición (0.12.0). Sin token, la API no pide autenticación: solo sirve en 127.0.0.1.
+    api_token: SecretStr | None = None
+    # En el VPS va en true: si falta el token, la API se niega a arrancar (falla al desplegar,
+    # no al primer curioso que la encuentre).
+    api_exigir_token: bool = False
+    # Límites de frecuencia por hora (0 = sin límite). Las recolecciones castigan a las fuentes
+    # y la generación del CV cuesta dinero si hay clave de Claude.
+    limite_recolecciones_por_hora: int = Field(default=6, ge=0, le=1000)
+    limite_documentos_por_hora: int = Field(default=20, ge=0, le=1000)
+    # Cuánto se espera al apagar a que termine una recolección programada en curso.
+    apagado_drenaje_segundos: float = Field(default=30, ge=0, le=300)
+
+    @field_validator("api_token")
+    @classmethod
+    def _token_suficiente(cls, valor: SecretStr | None) -> SecretStr | None:
+        # Compose pasa la variable vacía cuando no está en .env: se trata como ausente.
+        if valor is None or not valor.get_secret_value().strip():
+            return None
+        if len(valor.get_secret_value().strip()) < LARGO_MINIMO_TOKEN:
+            raise ValueError(f"API_TOKEN debe tener al menos {LARGO_MINIMO_TOKEN} caracteres")
+        return SecretStr(valor.get_secret_value().strip())
+
+    @model_validator(mode="after")
+    def _token_si_se_exige(self) -> Self:
+        if self.api_exigir_token and self.api_token is None:
+            raise ValueError("API_EXIGIR_TOKEN=true pero API_TOKEN está vacío")
+        return self
 
     @property
     def hay_ticket_mercadopublico(self) -> bool:

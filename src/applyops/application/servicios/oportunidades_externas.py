@@ -23,7 +23,10 @@ moneda tal cual y cierre) va en las notas del PROSPECTO: la oportunidad del embu
 de notas. El monto estimado del embudo es USD: solo se llena con licitaciones en USD; en cualquier
 otra moneda queda vacío y el dato vive en la nota, porque convertir esconde un tipo de cambio.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
+Desde la 0.12.0 `RecolectarOportunidades.esperar_libre()` deja que el apagado espere a un ciclo
+en curso antes de cerrar los recursos.
+
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
 
 from __future__ import annotations
@@ -124,6 +127,16 @@ class RecolectarOportunidades:
         self._candado = threading.Lock()
         # Lo último de cada fuente, en memoria: se pierde al reiniciar (es solo informativo).
         self._ultimos: dict[str, tuple[ResultadoFuenteOportunidades, datetime]] = {}
+
+    def esperar_libre(self, timeout_s: float) -> bool:
+        """Espera hasta `timeout_s` a que no haya un ciclo corriendo (manual o programado).
+
+        La usa el apagado antes de cerrar el cliente HTTP y la base: un hilo no se puede matar.
+        """
+        if not self._candado.acquire(timeout=timeout_s):
+            return False
+        self._candado.release()
+        return True
 
     def ejecutar(self) -> ResumenRecoleccionOportunidades:
         """Corre un ciclo. Lanza `RecoleccionOportunidadesEnCursoError` si ya hay otro corriendo."""

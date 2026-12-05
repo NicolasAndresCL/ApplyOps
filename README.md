@@ -1,13 +1,13 @@
 # ApplyOps — búsqueda de trabajo continua, dirigida y con el clic final humano
 
 [![CI](https://github.com/NicolasAndresCL/ApplyOps/actions/workflows/ci.yml/badge.svg)](https://github.com/NicolasAndresCL/ApplyOps/actions/workflows/ci.yml)
-![Versión](https://img.shields.io/badge/versi%C3%B3n-0.11.0-blue)
+![Versión](https://img.shields.io/badge/versi%C3%B3n-0.12.0-blue)
 ![Python](https://img.shields.io/badge/python-3.14-3776AB)
 
 | | |
 |---|---|
-| **Versión** | 0.11.0 |
-| **Fecha** | 2 de diciembre de 2026 |
+| **Versión** | 0.12.0 |
+| **Fecha** | 4 de diciembre de 2026 |
 | **Autor** | [Nicolás Andrés Cano Leal](#autor) |
 
 ApplyOps automatiza **lo que conviene automatizar** de una búsqueda de trabajo: **recolectar ofertas**
@@ -46,7 +46,7 @@ anota lo que hiciste y la propuesta la envías tú
 | 3 | CV y carta adaptados (plantilla + Claude, sin inventar hechos) → PDF | ✅ 0.9.0 |
 | 4 | Seguimiento: estados, historial, recordatorios, resumen semanal | ✅ 0.7.0 |
 | 5 | Más fuentes (Remotive, Himalayas) y ATS de empresas objetivo, deduplicación, circuit breaker | ✅ 0.11.0 |
-| 6 | Despliegue en el VPS (Traefik, backups, aviso diario por Telegram vía n8n) | ⏳ |
+| 6 | Despliegue en el VPS. Lado de la app (token, límites de frecuencia, `/metrics`, access log JSON, drenaje al apagar, `GET /avisos/diario` para n8n) ✅ 0.12.0; falta Traefik, respaldos y el flujo de n8n en el VPS | ⏳ |
 | S | Servicios: embudo de prospectos (✅ 0.5.0), cotizador (✅ 0.6.0), contratos, MRR y panel (✅ 0.8.0), fuentes de oportunidades con puntaje (✅ 0.10.0), sin contacto automatizado ([ADR 0003](docs/adr/0003-embudo-comercial-sin-contacto-automatizado.md)) | ⏳ |
 
 ## Arquitectura
@@ -66,6 +66,7 @@ ApplyOps/
 │   │   ├── semanas.py           # semana_que_contiene(): lunes a lunes en hora de Chile
 │   │   ├── dedupe.py            # grupo_de() y agrupar(): una oferta por vacante, «también en» el resto
 │   │   ├── empresas.py          # empresas objetivo y su ATS (greenhouse, lever, ashby)
+│   │   ├── avisos.py            # armar_resumen_diario(): qué entra al aviso de n8n y su texto plano
 │   │   └── servicios/           # embudo.py · cotizacion.py (cotizar()) · contratos.py (mrr_en(), horas) · metricas.py · oportunidades_externas.py (puntuar_oportunidad()) · puertos.py
 │   ├── application/
 │   │   ├── recolectar.py        # recorre fuentes, deduplica, puntúa y guarda; degrada por fuente
@@ -73,9 +74,12 @@ ApplyOps/
 │   │   ├── consultar.py         # bandeja priorizada y detalle
 │   │   ├── postulaciones.py     # SeguirPostulaciones: foto de la oferta, estados, semana en hora de Chile
 │   │   ├── documentos.py        # GenerarDocumentos: selecciona, redacta (Claude o plantilla), valida, PDF
+│   │   ├── avisos.py            # ResumirDia: junta ofertas, oportunidades y seguimientos para el resumen diario
 │   │   └── servicios/           # embudo.py (GestionarEmbudo) · cotizador.py · contratos.py (GestionarContratos, métricas) · oportunidades_externas.py (recolectar, consultar, llevar al embudo)
 │   ├── adapters/
 │   │   ├── inbound/api/         # routers FastAPI, esquemas (contrato), errores, correlation id
+│   │   │   ├── proteccion.py    # token Bearer (tiempo constante) y límites de frecuencia → 401 / 429
+│   │   │   └── observabilidad.py # /metrics (Prometheus, registro propio) y access log JSON por plantilla de ruta
 │   │   ├── inbound/ui/          # NiceGUI: otro proceso, habla con la API por HTTP
 │   │   │   ├── cliente.py       # httpx asíncrono con timeout y errores tipados
 │   │   │   ├── vistas.py        # bandeja, detalle, carga manual y ajustes (ui.sub_pages)
@@ -111,15 +115,15 @@ ApplyOps/
 │   │       ├── perfil_cv_yaml.py    # carga y valida perfil/perfil.yaml (hechos del CV, es/en)
 │   │       ├── catalogo_yaml.py     # carga y valida perfil/catalogo_servicios.yaml
 │   │       └── perfil_yaml.py       # carga y valida perfil/busqueda.yaml con Pydantic
-│   ├── infra/                   # settings, logs JSON, motor de BD, recolección programada
+│   ├── infra/                   # settings, logs JSON, motor de BD, recolección programada (drena al apagar), límite_frecuencia (ventana deslizante)
 │   └── main.py                  # composition root: único lugar que conoce las clases concretas
 ├── migrations/                  # Alembic; la URL sale de DATABASE_URL, nunca del .ini
 ├── perfil/                      # busqueda, perfil (CV), catalogo_servicios, oportunidades y empresas_objetivo: .example versionados; los reales no
 ├── assets/temas/                # imágenes de los personajes: NO versionadas (derechos de autor)
 ├── scripts/                     # ci_local.ps1 (clon del CI) · importar_temas_jaime.ps1
 ├── tests/{unit,integration,ui}  # ui: NiceGUI simulado contra la API real sobre fakes
-├── docs/adr/                    # 0001 fuentes legítimas y clic humano · 0002 scoring explicable · 0003 embudo sin contacto automatizado · 0004 seguimiento de postulaciones · 0005 contratos y MRR · 0006 CV y carta con hechos verificables · 0007 fuentes de oportunidades y scoring · 0008 más fuentes y dedupe
-├── docs/runbooks/               # fuente-sin-datos
+├── docs/adr/                    # 0001 fuentes legítimas y clic humano · 0002 scoring explicable · 0003 embudo sin contacto automatizado · 0004 seguimiento de postulaciones · 0005 contratos y MRR · 0006 CV y carta con hechos verificables · 0007 fuentes de oportunidades y scoring · 0008 más fuentes y dedupe · 0009 exponer la API
+├── docs/runbooks/               # fuente-sin-datos · api-rechaza-peticiones (401/429)
 ├── Dockerfile                   # multi-stage, no-root, HEALTHCHECK a /health
 └── docker-compose.yml           # api + PostgreSQL 16 con healthcheck; migra al arrancar
 ```
@@ -171,6 +175,8 @@ python -m applyops.adapters.inbound.ui.main               # UI en :8080 (otra te
 |---|---|---|
 | GET | `/health` | Vivo: responde sin tocar dependencias. |
 | GET | `/ready` | Listo: 200 si la base responde, 503 si no. |
+| GET | `/metrics` | Métricas en formato Prometheus: peticiones y latencia por ruta, estado de cada fuente, versión. |
+| GET | `/avisos/diario` | Resumen para n8n: ofertas y oportunidades nuevas (`horas`, 1–168; `min_puntaje`, 0–100; `tope`, 1–20; fuera de rango: 422 `entrada_invalida`) y seguimientos pendientes, con `hay_novedades` y `texto` listo para Telegram (una línea por campo; licitaciones ya cerradas fuera). |
 | GET | `/ofertas` | Bandeja priorizada. Query: `min_puntaje` (0–100), `incluir_descartadas`, `incluir_vencidas`, `idioma` (`es`, `en`, `pt` o `no_indica`), `limite` (1–500). |
 | GET | `/ofertas/{clave}` | Detalle con descripción y desglose del puntaje. |
 | POST | `/ofertas` | Carga a mano una oferta (LinkedIn, Indeed…); 201 con la oferta puntuada. La misma URL actualiza. |
@@ -245,10 +251,22 @@ Todo error tiene la misma forma; el cliente distingue por `codigo`:
 | `oportunidad_externa_invalida` | 422 | Una fuente entregó una oportunidad sin los datos mínimos. |
 | `cotizacion_invalida` | 422 | Paquete, extra o plan que no está en el catálogo. |
 | `cotizacion_no_guardada` | 404 | La oportunidad aún no tiene cotización. |
+| `no_autenticado` | 401 | Con `API_TOKEN` definido: falta `Authorization: Bearer …` o el token no coincide. |
+| `limite_frecuencia` | 429 | Se agotó el cupo por hora de una ruta cara; `Retry-After` dice cuántos segundos esperar. |
 | `ruta_no_encontrada` / `metodo_no_permitido` | 404 / 405 | La ruta o el método no existen. |
 | `error_interno` | 500 | Bug: el detalle va al log, nunca a la respuesta. |
 
 Cada respuesta trae `X-Correlation-ID` (se respeta el que envíe el cliente) y los logs JSON lo incluyen.
+
+**Autenticación.** Con `API_TOKEN` definido, todo salvo `/health` y `/ready` exige
+`Authorization: Bearer <token>` (también `/metrics`). La documentación (`/docs`, `/openapi.json`) queda
+pública —el código ya lo es— y declara el esquema Bearer: en Swagger, «Authorize» con el token. La UI manda el mismo token desde el
+servidor; n8n y Prometheus lo llevan en su configuración. Sin `API_TOKEN` no se pide nada: solo vale
+mientras la API escuche en `127.0.0.1` ([ADR 0009](docs/adr/0009-exponer-la-api.md)).
+
+**Límites de frecuencia** (por hora, en memoria): `POST /recolecciones` y `POST /recolecciones/oportunidades`
+(`LIMITE_RECOLECCIONES_POR_HORA`, 6, cada una con su cupo) y `POST /postulaciones/{id}/documentos`
+(`LIMITE_DOCUMENTOS_POR_HORA`, 20). Al agotarse: 429 `limite_frecuencia` con `Retry-After`.
 
 ## La interfaz
 
@@ -348,6 +366,10 @@ la descarta con su motivo.
 | `REMOTIVE_HABILITADA` / `REMOTIVE_INTERVALO_HORAS` | api | `true` / `6` | Remotive y cada cuánto se descarga (mínimo 6: su API pide máx. 4 al día). |
 | `HIMALAYAS_HABILITADA` / `HIMALAYAS_MAX_PAGINAS` | api | `true` / `2` | Himalayas y páginas de 20 por consulta. |
 | `EMPRESAS_OBJETIVO_PATH` | api | `perfil/empresas_objetivo.yaml` | Empresas cuyo job board (Greenhouse, Lever, Ashby) se consulta; si no existe, usa el ejemplo. |
+| `API_TOKEN` | api, ui | vacío | Token Bearer (≥ 32 caracteres) que exige la API; la UI lo manda. Vacío = sin autenticación (solo `127.0.0.1`). Secreto. |
+| `API_EXIGIR_TOKEN` | api | `false` | En `true` la API no arranca sin `API_TOKEN` (para el VPS). |
+| `LIMITE_RECOLECCIONES_POR_HORA` / `LIMITE_DOCUMENTOS_POR_HORA` | api | `6` / `20` | Cupos por hora de las rutas caras; `0` = sin límite. |
+| `APAGADO_DRENAJE_SEGUNDOS` | api | `30` | Al apagar, cuánto se espera a la recolección programada en curso (0–300). |
 | `LOG_LEVEL` | api, ui | `INFO` | Nivel de logs. |
 | `API_URL` | ui | `http://127.0.0.1:8000` (Compose: `http://api:8000`) | Dónde está la API. |
 | `UI_HOST` / `UI_PUERTO` | ui | `127.0.0.1` / `8080` | Dónde escucha la UI. |
@@ -362,7 +384,7 @@ nuevo con Python 3.14 (el runner solo ve lo versionado):
 
 1. `ruff check` y `ruff format --check`.
 2. `mypy` estricto (con el plugin de Pydantic).
-3. `pytest` con cobertura mínima del **80 %**: hoy **688 tests, 97 %**, en ~75 s. En CI los de
+3. `pytest` con cobertura mínima del **80 %**: hoy **1156 tests, 98 %**, en ~110 s. En CI los de
    integración corren contra **PostgreSQL 16** (`DATABASE_URL_TEST`); en local, contra SQLite si no está
    definida. El esquema de prueba se crea **con las migraciones**, y un test compara modelos y
    migraciones. Los de la UI usan el `User` simulado de NiceGUI hablando por `httpx.ASGITransport` con la
@@ -424,6 +446,12 @@ corrida con **0 nuevas** (idempotente).
   cada 6 horas como mínimo y se enlaza; Himalayas se atribuye y sus ofertas salen al vencer; los ATS solo para las
   empresas que eliges. RemoteOK quedó fuera. La misma vacante en varias fuentes se agrupa (no se borra) y una
   fuente que falla 3 ciclos seguidos descansa 30 minutos (circuit breaker).
+- **Lista para exponerse, sin depender del VPS** ([ADR 0009](docs/adr/0009-exponer-la-api.md)): token Bearer
+  comparado en tiempo constante (y la API se niega a arrancar sin él si `API_EXIGIR_TOKEN=true`), cupos por hora en
+  las rutas que castigan a las fuentes o cuestan dinero, `/metrics` para alertar por síntoma (dato viejo, tasa de
+  error) y un access log JSON con `correlation_id` en vez del de uvicorn. Al apagar, la recolección en curso termina
+  antes de cerrar el cliente HTTP y la base. El aviso diario lo **lee** n8n (`GET /avisos/diario`) y lo manda él: la
+  app sigue sin contactar a nadie.
 - **Hexagonal desde el día uno.** Cada fuente es un adaptador detrás del mismo puerto: agregar una no
   toca el scoring ni la API, y los casos de uso se testean con fakes, sin red.
 
@@ -436,4 +464,4 @@ Backend Engineer → SRE | Python · Django · Kubernetes · Terraform · CI/CD
 - Portafolio: [nicolasandrescl.github.io](https://nicolasandrescl.github.io/)
 - Correo: [nicolas.cano.leal@gmail.com](mailto:nicolas.cano.leal@gmail.com)
 
-ApplyOps v0.11.0 · 2 de diciembre de 2026
+ApplyOps v0.12.0 · 4 de diciembre de 2026

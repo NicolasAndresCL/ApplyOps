@@ -51,7 +51,16 @@ services:
       HIMALAYAS_HABILITADA: ${HIMALAYAS_HABILITADA:-true}
       HIMALAYAS_MAX_PAGINAS: ${HIMALAYAS_MAX_PAGINAS:-2}
       EMPRESAS_OBJETIVO_PATH: ${EMPRESAS_OBJETIVO_PATH:-perfil/empresas_objetivo.yaml}
+      # Exposición (0.12.0). Sin token la API no pide autenticación: aquí solo escucha en 127.0.0.1.
+      API_TOKEN: ${API_TOKEN:-}
+      API_EXIGIR_TOKEN: ${API_EXIGIR_TOKEN:-false}
+      LIMITE_RECOLECCIONES_POR_HORA: ${LIMITE_RECOLECCIONES_POR_HORA:-6}
+      LIMITE_DOCUMENTOS_POR_HORA: ${LIMITE_DOCUMENTOS_POR_HORA:-20}
+      APAGADO_DRENAJE_SEGUNDOS: ${APAGADO_DRENAJE_SEGUNDOS:-30}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    # Apagado = hasta 30 s de peticiones en curso (--timeout-graceful-shutdown) + hasta
+    # APAGADO_DRENAJE_SEGUNDOS (30) de recolecciones, en paralelo. Docker manda SIGKILL al vencer.
+    stop_grace_period: 75s
     volumes:
       # El perfil real no entra en la imagen: se monta de solo lectura.
       - ./perfil:/app/perfil:ro
@@ -67,6 +76,8 @@ services:
     entrypoint: ["python", "-m", "applyops.adapters.inbound.ui.main"]
     environment:
       API_URL: http://api:8000
+      # El mismo token de la API: la UI lo manda desde el servidor, nunca llega al navegador.
+      API_TOKEN: ${API_TOKEN:-}
       UI_HOST: 0.0.0.0
       UI_PUERTO: 8080
       # Fijo en .env para que el tema elegido sobreviva a un reinicio; si falta, se genera uno.

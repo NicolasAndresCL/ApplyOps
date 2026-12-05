@@ -13,9 +13,11 @@ la 0.9.0 el del CV y la carta adaptados (versión generada con su contenido, sin
 PDF, y estado del redactor) y desde la 0.10.0 el de las oportunidades externas (bandeja, detalle con
 desglose, fuentes, resumen de la recolección y los ids que deja «Llevar al embudo»). Desde la
 0.11.0 las ofertas traen `tambien_en` (la misma vacante en otras fuentes) y `GET /fuentes` el
-estado de cada fuente de ofertas: si está habilitada, su última recolección y su circuito.
+estado de cada fuente de ofertas: si está habilitada, su última recolección y su circuito. Desde la
+0.12.0, el resumen diario que lee n8n (`GET /avisos/diario`): secciones con sus elementos, totales,
+`hay_novedades` y el `texto` listo para Telegram.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-04
 """
 
 from __future__ import annotations
@@ -39,6 +41,7 @@ from applyops.application.servicios.oportunidades_externas import (
     ResultadoFuenteOportunidades,
     ResumenRecoleccionOportunidades,
 )
+from applyops.domain.avisos import ElementoAviso, ResumenDiario, SeccionAviso
 from applyops.domain.cv import DocumentoGenerado
 from applyops.domain.dedupe import OfertaAgrupada, OtraPublicacion
 from applyops.domain.oferta import Modalidad, Seniority
@@ -1016,3 +1019,56 @@ class RespuestaError(BaseModel):
     """Forma única de todo error de la API: `{"error": {"codigo", "mensaje"}}`."""
 
     error: ErrorSalida
+
+
+class ElementoAvisoSalida(BaseModel):
+    """Una línea del resumen: `puntaje` en ofertas y oportunidades, `desde` en seguimientos."""
+
+    referencia: str
+    titulo: str
+    origen: str
+    url: str
+    puntaje: int | None
+    desde: datetime | None
+
+    @classmethod
+    def desde_dominio(cls, e: ElementoAviso) -> ElementoAvisoSalida:
+        return cls(**asdict(e))
+
+
+class SeccionAvisoSalida(BaseModel):
+    """`ofertas`, `seguimientos` u `oportunidades`: los primeros `tope` y el total."""
+
+    clave: str
+    titulo: str
+    total: int
+    elementos: list[ElementoAvisoSalida]
+
+    @classmethod
+    def desde(cls, s: SeccionAviso) -> SeccionAvisoSalida:
+        return cls(
+            clave=s.clave,
+            titulo=s.titulo,
+            total=s.total,
+            elementos=[ElementoAvisoSalida.desde_dominio(e) for e in s.elementos],
+        )
+
+
+class ResumenDiarioSalida(BaseModel):
+    """Lo que n8n lee cada mañana. Si `hay_novedades` es falso, no hace falta mandar nada."""
+
+    generado_en: datetime
+    desde: datetime
+    hay_novedades: bool
+    secciones: list[SeccionAvisoSalida]
+    texto: str = Field(description="Mensaje en texto plano, listo para Telegram")
+
+    @classmethod
+    def desde_dominio(cls, r: ResumenDiario) -> ResumenDiarioSalida:
+        return cls(
+            generado_en=r.generado_en,
+            desde=r.desde,
+            hay_novedades=r.hay_novedades,
+            secciones=[SeccionAvisoSalida.desde(s) for s in r.secciones],
+            texto=r.texto(),
+        )

@@ -13,9 +13,10 @@ ganada) y del CV y la carta adaptados (409 perfil del CV sin configurar, 422 per
 404 documento no encontrado; `RedaccionNoDisponibleError` es interno y sin mapeo: lo atrapa el
 caso de uso para caer a la plantilla, y si se filtrara saldría como 500 genérico) y de las
 oportunidades externas (404 no encontrada, 409 ya llevada al embudo o recolección en curso, 422
-criterios inválidos).
+criterios inválidos). Desde la 0.12.0 `respuesta_error()` es pública: los middlewares de
+protección (401 sin token, 429 por límite de frecuencia) responden con el mismo contrato.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-04
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from applyops.domain.errores import (
     ApplyOpsError,
+    AvisoInvalidoError,
     ContratoDuplicadoError,
     ContratoInvalidoError,
     ContratoNoEncontradoError,
@@ -82,6 +84,7 @@ ESTADOS: dict[type[ApplyOpsError], int] = {
     RecoleccionOportunidadesEnCursoError: 409,
     CriteriosOportunidadesInvalidosError: 422,
     OportunidadExternaInvalidaError: 422,
+    AvisoInvalidoError: 422,  # resumen diario con horas, tope o puntaje fuera de rango
 }
 
 
@@ -89,13 +92,14 @@ MENSAJE_INTERNO = "Error interno; revisa los logs del servicio"
 CODIGOS_HTTP = {404: "ruta_no_encontrada", 405: "metodo_no_permitido"}
 
 
-def _respuesta(codigo: str, mensaje: str, estado: int) -> JSONResponse:
+def respuesta_error(codigo: str, mensaje: str, estado: int) -> JSONResponse:
+    """El contrato de error común; lo usan también los middlewares (401 y 429)."""
     return JSONResponse({"error": {"codigo": codigo, "mensaje": mensaje}}, status_code=estado)
 
 
 def respuesta_error_interno() -> JSONResponse:
     """500 genérico del contrato; el detalle queda solo en el log."""
-    return _respuesta("error_interno", MENSAJE_INTERNO, 500)
+    return respuesta_error("error_interno", MENSAJE_INTERNO, 500)
 
 
 async def _error_dominio(_: Request, error: Exception) -> JSONResponse:
@@ -104,9 +108,9 @@ async def _error_dominio(_: Request, error: Exception) -> JSONResponse:
         # Sin mapeo explícito es un caso no previsto: su mensaje puede traer detalles
         # internos (rutas, motivos de la fuente). Al cliente, el genérico.
         logger.error("Error de dominio sin código HTTP asignado", exc_info=error)
-        return _respuesta("error_interno", MENSAJE_INTERNO, 500)
+        return respuesta_error("error_interno", MENSAJE_INTERNO, 500)
     codigo = error.codigo if isinstance(error, ApplyOpsError) else "error_interno"
-    return _respuesta(codigo, str(error), estado)
+    return respuesta_error(codigo, str(error), estado)
 
 
 async def _error_http(_: Request, error: Exception) -> JSONResponse:
@@ -115,9 +119,9 @@ async def _error_http(_: Request, error: Exception) -> JSONResponse:
     if estado >= 500:
         # Un 5xx por HTTPException también puede traer detalle interno: genérico.
         logger.error("HTTPException de servidor", exc_info=error)
-        return _respuesta("error_interno", MENSAJE_INTERNO, estado)
+        return respuesta_error("error_interno", MENSAJE_INTERNO, estado)
     detalle = error.detail if isinstance(error, StarletteHTTPException) else None
-    respuesta = _respuesta(
+    respuesta = respuesta_error(
         CODIGOS_HTTP.get(estado, f"http_{estado}"), str(detalle or "Error"), estado
     )
     cabeceras = getattr(error, "headers", None)  # el 405 trae «Allow»
@@ -133,13 +137,13 @@ async def _entrada_invalida(_: Request, error: Exception) -> JSONResponse:
         f"{'.'.join(str(x) for x in d.get('loc', ())[1:]) or 'cuerpo'}: {d.get('msg', '')}"
         for d in detalles
     ]
-    return _respuesta("entrada_invalida", "; ".join(partes) or "Entrada inválida", 422)
+    return respuesta_error("entrada_invalida", "; ".join(partes) or "Entrada inválida", 422)
 
 
 async def _error_inesperado(_: Request, error: Exception) -> JSONResponse:
     # Frontera declarada: el stack va al log, nunca al cliente.
     logger.error("Error no controlado", exc_info=error)
-    return _respuesta("error_interno", MENSAJE_INTERNO, 500)
+    return respuesta_error("error_interno", MENSAJE_INTERNO, 500)
 
 
 def registrar_manejadores(app: FastAPI) -> None:

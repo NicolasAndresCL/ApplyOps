@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "applyops"
-version = "0.11.0"
+version = "0.12.0"
 description = "Búsqueda de trabajo continua y dirigida: recolecta ofertas, las puntúa contra el perfil, adapta CV y carta y lleva el seguimiento. El clic de postular es humano."
 readme = "README.md"
 requires-python = ">=3.14"
@@ -23,6 +23,7 @@ dependencies = [
     "tzdata>=2024.1",  # base de zonas horarias: Windows y la imagen slim de Docker no la traen
     "anthropic>=2.0",  # redacción del CV y la carta con Claude (opcional en ejecución: sin clave, plantilla)
     "fpdf2>=2.8",  # PDF en Python puro: sin fuentes ni binarios que versionar
+    "prometheus-client>=0.23",  # /metrics en el formato de texto de Prometheus (hito 6)
 ]
 
 [project.optional-dependencies]

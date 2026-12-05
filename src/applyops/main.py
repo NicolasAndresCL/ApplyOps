@@ -25,24 +25,36 @@ por configuración) y las de los ATS de las empresas objetivo (Greenhouse, Lever
 arma la de un proveedor si hay empresas suyas en el YAML), y expone el router `/fuentes`. Las
 apagadas se informan igual en `/fuentes` como no habilitadas.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
+Desde la 0.12.0 (hito 6, la parte que no depende del VPS) `crear_app` recibe sus opciones en un
+`OpcionesApi` declarativo (intervalos, token, cupos por hora, drenaje) que en producción sale de
+`Settings`, y monta, de afuera hacia adentro: correlación → observabilidad (access log JSON y
+métricas) → token → límites de frecuencia. Expone `/metrics` y `/avisos/diario`, y arma el
+resumen diario (`ResumirDia`) sobre los mismos casos de uso de consulta. Al apagar, `_drenar()`
+cancela las tareas programadas y espera EN PARALELO (un solo tope, `drenaje_s`) a que ningún
+recolector tenga un ciclo en curso, manual incluido; si alguno no termina, no se cierran el cliente
+HTTP ni el motor (revisión Sourcery, PR #16). Con token, el OpenAPI declara el esquema Bearer.
+
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
 
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import Protocol
 
 import anthropic
 import httpx
 from fastapi import FastAPI
+from pydantic import SecretStr
 
 from applyops import __version__
 from applyops.adapters.inbound.api import (
+    avisos,
     contratos,
     cotizador,
     documentos,
@@ -57,6 +69,14 @@ from applyops.adapters.inbound.api import (
 from applyops.adapters.inbound.api.contenedor import Contenedor
 from applyops.adapters.inbound.api.correlacion import middleware_correlacion
 from applyops.adapters.inbound.api.errores import registrar_manejadores
+from applyops.adapters.inbound.api.observabilidad import MetricasHttp, middleware_observabilidad
+from applyops.adapters.inbound.api.observabilidad import router as router_metricas
+from applyops.adapters.inbound.api.proteccion import (
+    declarar_bearer,
+    middleware_limites,
+    middleware_token,
+    reglas_limite,
+)
 from applyops.adapters.outbound.ats import FuenteAshby, FuenteGreenhouse, FuenteLever
 from applyops.adapters.outbound.catalogo_yaml import cargar_catalogo
 from applyops.adapters.outbound.criterios_oportunidades_yaml import cargar_criterios
@@ -79,6 +99,7 @@ from applyops.adapters.outbound.repo_oportunidades_externas_sqlalchemy import (
 )
 from applyops.adapters.outbound.repo_postulaciones_sqlalchemy import RepoPostulacionesSqlAlchemy
 from applyops.adapters.outbound.repo_sqlalchemy import RepoOfertasSqlAlchemy
+from applyops.application.avisos import ResumirDia
 from applyops.application.consultar import ConsultarOfertas
 from applyops.application.documentos import GenerarDocumentos
 from applyops.application.postulaciones import SeguirPostulaciones
@@ -102,6 +123,36 @@ from applyops.infra.settings import Settings
 logger = logging.getLogger(__name__)
 
 SEGUNDOS_POR_HORA = 3600
+
+
+@dataclass(frozen=True, slots=True)
+class OpcionesApi:
+    """Lo que la app necesita además del contenedor. Por defecto: lo de un entorno local.
+
+    `cupos_por_hora` usa las claves de `proteccion.CUPO_DE` (`recolecciones`, `documentos`);
+    0 = sin límite. Sin `token`, la API no pide autenticación.
+    """
+
+    intervalo_horas: float = 0
+    intervalo_oportunidades_horas: float = 0
+    token: SecretStr | None = None
+    cupos_por_hora: Mapping[str, int] = field(
+        default_factory=lambda: {"recolecciones": 0, "documentos": 0}
+    )
+    drenaje_s: float = 30
+
+    @classmethod
+    def desde_settings(cls, settings: Settings) -> OpcionesApi:
+        return cls(
+            intervalo_horas=settings.recoleccion_intervalo_horas,
+            intervalo_oportunidades_horas=settings.recoleccion_oportunidades_intervalo_horas,
+            token=settings.api_token,
+            cupos_por_hora={
+                "recolecciones": settings.limite_recolecciones_por_hora,
+                "documentos": settings.limite_documentos_por_hora,
+            },
+            drenaje_s=settings.apagado_drenaje_segundos,
+        )
 
 
 def _ahora() -> datetime:
@@ -197,18 +248,21 @@ def construir_contenedor(settings: Settings) -> tuple[Contenedor, Callable[[], N
         "Redacción del CV",
         extra={"redactor": "claude" if redactor else "plantilla", "modelo": settings.claude_modelo},
     )
+    consultar = ConsultarOfertas(repo, reloj=_ahora)
+    consultar_oportunidades = ConsultarOportunidades(repo_oportunidades, reloj=_ahora)
+    postulaciones = SeguirPostulaciones(
+        repo_postulaciones, repo, reloj=_ahora, repo_documentos=repo_documentos
+    )
     contenedor = Contenedor(
         recolectar=RecolectarOfertas(
             fuentes_ofertas, repo, perfil, reloj=_ahora, deshabilitadas=deshabilitadas
         ),
-        consultar=ConsultarOfertas(repo, reloj=_ahora),
+        consultar=consultar,
         registrar=RegistrarOfertaManual(repo, perfil, reloj=_ahora),
         repo=repo,
         embudo=embudo,
         cotizador=Cotizador(catalogo, repo_embudo, reloj=_ahora),
-        postulaciones=SeguirPostulaciones(
-            repo_postulaciones, repo, reloj=_ahora, repo_documentos=repo_documentos
-        ),
+        postulaciones=postulaciones,
         contratos=GestionarContratos(repo_contratos, repo_embudo, catalogo, reloj=_ahora),
         documentos=GenerarDocumentos(
             repo_postulaciones,
@@ -222,8 +276,9 @@ def construir_contenedor(settings: Settings) -> tuple[Contenedor, Callable[[], N
         recolectar_oportunidades=RecolectarOportunidades(
             fuentes_oportunidades, repo_oportunidades, criterios, reloj=_ahora
         ),
-        consultar_oportunidades=ConsultarOportunidades(repo_oportunidades, reloj=_ahora),
+        consultar_oportunidades=consultar_oportunidades,
         llevar_al_embudo=LlevarAlEmbudo(repo_oportunidades, embudo),
+        resumir_dia=ResumirDia(consultar, consultar_oportunidades, postulaciones, reloj=_ahora),
     )
 
     def liberar() -> None:
@@ -235,54 +290,80 @@ def construir_contenedor(settings: Settings) -> tuple[Contenedor, Callable[[], N
     return contenedor, liberar
 
 
-def crear_app(
-    contenedor: Contenedor | None = None,
-    intervalo_horas: float = 0,
-    intervalo_oportunidades_horas: float = 0,
-) -> FastAPI:
+class _ConCandado(Protocol):
+    def esperar_libre(self, timeout_s: float) -> bool: ...
+
+
+async def _drenar(
+    tareas: Sequence[asyncio.Task[None]], recolectores: Sequence[_ConCandado], drenaje_s: float
+) -> bool:
+    """Cancela las tareas programadas y espera, EN PARALELO y con un solo tope, a que terminen y a
+    que ningún recolector tenga un ciclo en curso (también uno manual). ¿Quedó todo libre?
+
+    En paralelo para que el apagado total no pase de `drenaje_s` aunque haya dos recolecciones
+    (revisión Sourcery, PR #16: en serie podía superar el `stop_grace_period` de Compose).
+    """
+    for tarea in tareas:
+        tarea.cancel()
+    libres = await asyncio.gather(
+        *(asyncio.to_thread(r.esperar_libre, drenaje_s) for r in recolectores),
+        *tareas,
+        return_exceptions=True,
+    )
+    return all(libre is True for libre in libres[: len(recolectores)])
+
+
+def crear_app(contenedor: Contenedor | None = None, opciones: OpcionesApi | None = None) -> FastAPI:
     """Construye la app. Sin `contenedor`, lo arma desde el entorno (producción)."""
     liberar: Callable[[], None] = lambda: None  # noqa: E731 - no-op si el contenedor viene de afuera
     if contenedor is None:
         settings = Settings()
         configurar_logs(settings.log_level)
         contenedor, liberar = construir_contenedor(settings)
-        intervalo_horas = settings.recoleccion_intervalo_horas
-        intervalo_oportunidades_horas = settings.recoleccion_oportunidades_intervalo_horas
-    recolectar = contenedor.recolectar
-    recolectar_oportunidades = contenedor.recolectar_oportunidades
+        opciones = OpcionesApi.desde_settings(settings)
+    opciones = opciones or OpcionesApi()
+    if opciones.token is None:
+        logger.warning("API sin token: solo debe escuchar en 127.0.0.1")
+    recolectores = (contenedor.recolectar, contenedor.recolectar_oportunidades)
+    programadas = (
+        (contenedor.recolectar, opciones.intervalo_horas, "ofertas"),
+        (
+            contenedor.recolectar_oportunidades,
+            opciones.intervalo_oportunidades_horas,
+            "oportunidades",
+        ),
+    )
 
     @asynccontextmanager
     async def ciclo_de_vida(_: FastAPI) -> AsyncIterator[None]:
         tareas: list[asyncio.Task[None]] = []
-        if intervalo_horas > 0:
-            tareas.append(
-                asyncio.create_task(
-                    recolectar_periodicamente(recolectar, intervalo_horas * SEGUNDOS_POR_HORA)
-                )
-            )
-            logger.info("Recolección programada", extra={"cada_horas": intervalo_horas})
-        if intervalo_oportunidades_horas > 0:
-            tareas.append(
-                asyncio.create_task(
-                    recolectar_periodicamente(
-                        recolectar_oportunidades,
-                        intervalo_oportunidades_horas * SEGUNDOS_POR_HORA,
-                        nombre="oportunidades",
+        for recolector, horas, nombre in programadas:
+            if horas > 0:
+                tareas.append(
+                    asyncio.create_task(
+                        recolectar_periodicamente(
+                            recolector,
+                            horas * SEGUNDOS_POR_HORA,
+                            nombre=nombre,
+                            drenaje_s=opciones.drenaje_s,
+                        )
                     )
                 )
-            )
-            logger.info(
-                "Recolección de oportunidades programada",
-                extra={"cada_horas": intervalo_oportunidades_horas},
-            )
+                logger.info(
+                    "Recolección programada", extra={"recolector": nombre, "cada_horas": horas}
+                )
         try:
             yield
         finally:
-            for tarea in tareas:
-                tarea.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await tarea
-            liberar()
+            if await _drenar(tareas, recolectores, opciones.drenaje_s):
+                liberar()
+            else:
+                # Un hilo no se puede matar: cerrar cliente y motor bajo sus pies lo haría fallar
+                # a medias. El proceso está saliendo y el sistema libera las conexiones igual.
+                logger.warning(
+                    "Una recolección no terminó en el drenaje: no se cierran cliente ni base",
+                    extra={"drenaje_s": opciones.drenaje_s},
+                )
 
     app = FastAPI(
         title="ApplyOps",
@@ -291,16 +372,28 @@ def crear_app(
         lifespan=ciclo_de_vida,
     )
     app.state.contenedor = contenedor
+    app.state.metricas = MetricasHttp(contenedor)
+    # Starlette ejecuta primero el ÚLTIMO middleware agregado: se agregan de adentro hacia afuera.
+    app.middleware("http")(middleware_limites(reglas_limite(dict(opciones.cupos_por_hora))))
+    if opciones.token is not None:
+        app.middleware("http")(middleware_token(opciones.token))
+        declarar_bearer(app)
+    app.middleware("http")(middleware_observabilidad(app.state.metricas))
     app.middleware("http")(middleware_correlacion)
     registrar_manejadores(app)
-    app.include_router(salud.router)
-    app.include_router(ofertas.router)
-    app.include_router(recolecciones.router)
-    app.include_router(fuentes.router)
-    app.include_router(embudo.router)
-    app.include_router(cotizador.router)
-    app.include_router(postulaciones.router)
-    app.include_router(contratos.router)
-    app.include_router(documentos.router)
-    app.include_router(oportunidades_externas.router)
+    for modulo_router in (
+        salud.router,
+        router_metricas,
+        ofertas.router,
+        recolecciones.router,
+        fuentes.router,
+        embudo.router,
+        cotizador.router,
+        postulaciones.router,
+        contratos.router,
+        documentos.router,
+        oportunidades_externas.router,
+        avisos.router,
+    ):
+        app.include_router(modulo_router)
     return app

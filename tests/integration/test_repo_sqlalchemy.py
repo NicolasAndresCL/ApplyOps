@@ -287,3 +287,15 @@ def test_la_migracion_0009_agrega_y_quita_vence_en(
         columnas = {f["name"]: f for f in inspect(c).get_columns("ofertas")}
         assert columnas["vence_en"]["nullable"] is True
         assert c.execute(text("SELECT vence_en FROM ofertas")).scalar_one_or_none() is None
+
+
+def test_listar_filtra_vistas_desde_antes_del_limite(repo: RepoOfertasSqlAlchemy) -> None:
+    """Revisión Sourcery (PR #16): el resumen diario perdía las nuevas si las viejas llenaban el
+    límite. `vistas_desde` se aplica en la consulta, antes del `LIMIT`."""
+    vieja = replace(_puntuada(id_externo="vieja"), vista_en=AHORA - timedelta(days=3))
+    nueva = replace(_puntuada(id_externo="nueva", titulo="Otro cargo"), vista_en=AHORA)
+    repo.guardar([vieja, nueva])
+
+    filtro = FiltroOfertas(limite=1, vistas_desde=AHORA - timedelta(hours=24))
+
+    assert [p.oferta.clave for p in repo.listar(filtro)] == ["falsa:nueva"]

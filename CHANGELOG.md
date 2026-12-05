@@ -6,6 +6,49 @@ Todos los cambios relevantes de ApplyOps. Formato
 
 ## [Sin publicar]
 
+## [0.12.0] — 2026-12-04
+
+Hito 6, **la parte que no necesita el VPS**: lo que la API tiene que traer antes de salir de `127.0.0.1`
+([ADR 0009](docs/adr/0009-exponer-la-api.md)). Traefik, respaldos y el flujo de n8n quedan para cuando haya VPS.
+
+### Añadido
+- (minor) **Token de acceso**: con `API_TOKEN` (≥ 32 caracteres) todo salvo `/health` y `/ready` exige
+  `Authorization: Bearer …`; si falta o no coincide, 401 `no_autenticado` con `WWW-Authenticate: Bearer`. La
+  comparación es en tiempo constante. `API_EXIGIR_TOKEN=true` impide arrancar sin token. La UI manda el mismo token
+  desde el servidor.
+- (minor) **Límites de frecuencia** por hora en `POST /recolecciones`, `POST /recolecciones/oportunidades`
+  (`LIMITE_RECOLECCIONES_POR_HORA`, 6 cada una) y `POST /postulaciones/{id}/documentos` (`LIMITE_DOCUMENTOS_POR_HORA`,
+  20): 429 `limite_frecuencia` con `Retry-After`.
+- (minor) **`GET /metrics`** en formato Prometheus: peticiones y latencia por plantilla de ruta, estado de cada
+  fuente de ofertas y de oportunidades (último ciclo, error, encontradas, circuito) y `applyops_info{version}`.
+- (minor) **`GET /avisos/diario`**: ofertas y licitaciones nuevas sobre un umbral y postulaciones que tocan
+  seguimiento, con `hay_novedades` y un `texto` plano listo para que n8n lo mande por Telegram. La app no envía nada.
+- Variables `API_TOKEN`, `API_EXIGIR_TOKEN`, `LIMITE_RECOLECCIONES_POR_HORA`, `LIMITE_DOCUMENTOS_POR_HORA` y
+  `APAGADO_DRENAJE_SEGUNDOS`; dependencia `prometheus-client`.
+- Runbook `api-rechaza-peticiones` (401 y 429).
+- La documentación (`/docs`, `/openapi.json`) es pública aun con token y declara el esquema Bearer («Authorize» en
+  Swagger).
+
+### Revisión del PR (Sourcery, PR #16), corregido antes de publicar
+- El resumen diario filtra la ventana en la base antes del límite de lectura (las antiguas con más puntaje dejaban
+  fuera a las nuevas), deja fuera las licitaciones cuyo cierre ya pasó, pone cada campo externo en una sola línea y
+  solo enlaza URL `http(s)` (un título con saltos de línea podía falsificar el aviso), y sin novedades nombra la
+  ventana pedida.
+- Un ciclo de oportunidades `parcial` cuenta como error en `/metrics`.
+- `OpcionesApi` con un solo cupo ya no tumba el arranque: el que falta queda sin límite.
+
+### Cambiado
+- (patch) **Access log en JSON** escrito por la app (método, plantilla de ruta, estado, duración y `correlation_id`);
+  uvicorn corre con `--no-access-log` y sus propios logs pasan al formato JSON (sin su `color_message` con códigos
+  ANSI). Las sondas van en DEBUG.
+- (patch) `crear_app(contenedor, opciones)` recibe un `OpcionesApi` declarativo en lugar de dos intervalos sueltos.
+
+### Corregido
+- (patch) **Apagado durante una recolección programada**: el hilo seguía corriendo mientras se cerraban el cliente
+  HTTP y el motor de la base. Ahora se espera hasta `APAGADO_DRENAJE_SEGUNDOS` a que termine; uvicorn espera 30 s a
+  las peticiones en curso (`--timeout-graceful-shutdown`), el drenaje cubre también una recolección **manual** en curso y
+  corre en paralelo, y Compose da 75 s antes del SIGKILL. Si algo no termina, no se cierran cliente ni base.
+
 ## [0.11.0] — 2026-12-02
 
 Hito 5: **más fuentes de ofertas, deduplicación y circuit breaker**. Remotive, Himalayas y los job boards de

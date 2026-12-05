@@ -16,9 +16,11 @@ desde la 0.8.0 los contratos de mantención (alta, estado, plan, horas), las mé
 la semana y la serie de MRR y desde la 0.9.0 la generación y descarga del CV y la carta
 (estado del redactor, versiones, generar con timeout de 2 minutos y bajar los PDF) y desde la
 0.10.0 las licitaciones y encargos freelance (bandeja, fuentes, detalle, recolectar y llevar al
-embudo) y desde la 0.11.0 el estado de las fuentes de ofertas (`GET /fuentes`).
+embudo) y desde la 0.11.0 el estado de las fuentes de ofertas (`GET /fuentes`). Desde la 0.12.0, si
+se le da `token`, lo manda en `Authorization: Bearer` en toda llamada (la API lo exige cuando
+`API_TOKEN` está definido); un 401 o un 429 llegan como `ApiRechazoError` con su mensaje.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-04
 """
 
 from __future__ import annotations
@@ -56,12 +58,20 @@ class ApiRechazoError(Exception):
 class ClienteApi:
     """Operaciones que la UI necesita de la API."""
 
-    def __init__(self, url_base: str, transporte: httpx.AsyncBaseTransport | None = None) -> None:
+    def __init__(
+        self,
+        url_base: str,
+        transporte: httpx.AsyncBaseTransport | None = None,
+        token: str | None = None,
+    ) -> None:
+        cabeceras = {"User-Agent": f"ApplyOps-UI/{__version__}"}
+        if token:
+            cabeceras["Authorization"] = f"Bearer {token}"
         self._http = httpx.AsyncClient(
             base_url=url_base.rstrip("/"),
             transport=transporte,
             timeout=TIMEOUT_SEGUNDOS,
-            headers={"User-Agent": f"ApplyOps-UI/{__version__}"},
+            headers=cabeceras,
         )
 
     async def cerrar(self) -> None:
