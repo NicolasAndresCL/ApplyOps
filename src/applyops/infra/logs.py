@@ -6,7 +6,8 @@ punta filtrando por un solo id, y los logs se pueden consultar sin regex.
 
 Desde la 0.12.0 los loggers de uvicorn pasan por el mismo handler JSON (antes escribían texto
 plano) y el access log de uvicorn queda en WARNING: el de ApplyOps (`applyops.acceso`, en
-`observabilidad.py`) lo reemplaza con la ruta, la duración y el `correlation_id`.
+`observabilidad.py`) lo reemplaza con la ruta, la duración y el `correlation_id`. El `color_message`
+que agrega uvicorn (el mensaje con códigos ANSI) no se copia al JSON.
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-04
 """
@@ -27,7 +28,10 @@ correlation_id: ContextVar[str] = ContextVar("correlation_id", default="-")
 
 # Atributos que trae todo LogRecord; lo que no esté acá vino por `extra=`.
 _ATRIBUTOS_ESTANDAR = frozenset(
-    logging.LogRecord("", 0, "", 0, "", None, None).__dict__.keys() | {"message", "asctime"}
+    logging.LogRecord("", 0, "", 0, "", None, None).__dict__.keys()
+    | {"message", "asctime"}
+    # uvicorn agrega una copia del mensaje con códigos de color ANSI: ruido en un log JSON.
+    | {"color_message"}
 )
 
 

@@ -2,7 +2,9 @@
 
 **Access log**: uvicorn escribe el suyo en texto plano y sin `correlation_id`; se apaga
 (`--no-access-log`) y esta capa escribe una línea JSON por petición con método, ruta (la PLANTILLA,
-p. ej. `/ofertas/{clave}`, para no llenar los logs de ids), estado y duración. Las sondas
+p. ej. `/ofertas/{clave}`, para no llenar los logs de ids), estado y duración. Un 401 o un 429 salen
+con `ruta = sin_ruta`: los middlewares de protección cortan ANTES del enrutamiento (qué regla negó
+la petición queda en su propia línea de log). Las sondas
 (`/health`, `/ready`, `/metrics`) van en DEBUG: el healthcheck cada 30 s taparía lo demás.
 
 **Métricas**, en un `CollectorRegistry` propio por app (los tests arman muchas apps y el registro

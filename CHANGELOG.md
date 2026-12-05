@@ -29,7 +29,8 @@ Hito 6, **la parte que no necesita el VPS**: lo que la API tiene que traer antes
 
 ### Cambiado
 - (patch) **Access log en JSON** escrito por la app (método, plantilla de ruta, estado, duración y `correlation_id`);
-  uvicorn corre con `--no-access-log` y sus propios logs pasan al formato JSON. Las sondas van en DEBUG.
+  uvicorn corre con `--no-access-log` y sus propios logs pasan al formato JSON (sin su `color_message` con códigos
+  ANSI). Las sondas van en DEBUG.
 - (patch) `crear_app(contenedor, opciones)` recibe un `OpcionesApi` declarativo en lugar de dos intervalos sueltos.
 
 ### Corregido

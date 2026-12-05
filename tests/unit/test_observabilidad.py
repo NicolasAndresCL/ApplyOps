@@ -142,3 +142,12 @@ def test_los_logs_de_uvicorn_pasan_al_handler_json_y_su_access_log_se_apaga() ->
         raiz.handlers[:] = previos
         raiz.setLevel(nivel)
         logging.getLogger("uvicorn.access").setLevel(logging.NOTSET)
+
+
+def test_el_color_message_de_uvicorn_no_entra_al_json() -> None:
+    from applyops.infra.logs import FormatoJson
+
+    registro = logging.LogRecord("uvicorn.error", logging.INFO, "", 0, "Started", None, None)
+    registro.color_message = "\x1b[36mStarted\x1b[0m"
+
+    assert "color_message" not in FormatoJson().format(registro)
