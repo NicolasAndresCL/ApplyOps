@@ -6,7 +6,12 @@ UI → HTTP → API completo, sin red ni servidor. `usuario_con_servicios` arran
 escenario del módulo Servicios ya sembrado (contratos, oportunidades ganadas y una en
 propuesta) para las vistas de contratos y el panel.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
+`should_see` espera hasta ~3 s (30 reintentos de 0,1 s) en vez de los 0,3 s de NiceGUI: tras un
+clic, la vista se repinta después de una llamada a la API, y con la máquina ocupada eso pasaba de
+0,3 s (`test_cerrar_con_motivo_y_seguir_anotando` fallaba ~2 de 5 con builds de Docker en paralelo;
+el volcado de la falla ya mostraba el texto esperado). Solo alarga las esperas que iban a fallar.
+
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
 
 from __future__ import annotations
@@ -14,6 +19,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from datetime import date, timedelta
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -37,6 +43,21 @@ from tests.fakes import (
     un_catalogo,
     una_oferta,
 )
+
+# 30 × 0,1 s: margen para el repintado tras una llamada a la API en una máquina cargada.
+REINTENTOS_SHOULD_SEE = 30
+
+
+@pytest.fixture(autouse=True)
+def _esperas_tolerantes_a_carga(monkeypatch: pytest.MonkeyPatch) -> None:
+    original = User.should_see
+
+    async def should_see(
+        self: User, target: Any = None, *, retries: int = REINTENTOS_SHOULD_SEE, **filtros: Any
+    ) -> None:
+        await original(self, target, retries=retries, **filtros)
+
+    monkeypatch.setattr(User, "should_see", should_see)
 
 
 @pytest.fixture

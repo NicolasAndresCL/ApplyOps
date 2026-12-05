@@ -6,6 +6,11 @@ Todos los cambios relevantes de ApplyOps. Formato
 
 ## [Sin publicar]
 
+### Corregido
+- (patch) **Tests de UI estables con la máquina ocupada**: `should_see` espera hasta ~3 s (antes 0,3 s) a que la vista
+  se repinte tras una llamada a la API. `test_cerrar_con_motivo_y_seguir_anotando` fallaba ~2 de 5 corridas con builds
+  de Docker en paralelo.
+
 ## [0.12.0] — 2026-12-04
 
 Hito 6, **la parte que no necesita el VPS**: lo que la API tiene que traer antes de salir de `127.0.0.1`
