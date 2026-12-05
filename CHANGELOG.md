@@ -6,6 +6,10 @@ Todos los cambios relevantes de ApplyOps. Formato
 
 ## [Sin publicar]
 
+## [0.14.1] — 2026-12-05
+
+Arreglos de la revisión tardía de Sourcery sobre el PR #8, que se había mergeado sin revisar.
+
 ### Corregido
 
 - `DATABASE_URL` con `?options=…` (por ejemplo un `search_path`) ya no pierde esas opciones: el tope de consulta se
