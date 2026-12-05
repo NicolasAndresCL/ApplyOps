@@ -9,7 +9,10 @@ incluye `RepoPostulaciones`, la persistencia del seguimiento de postulaciones. D
 `RepoOfertas.otras_del_grupo` entrega las hermanas de una oferta (la misma vacante en otras
 fuentes) para la deduplicación «agrupar y mostrar una».
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
+Desde la 0.12.0 `FiltroOfertas.vistas_desde` (al final de la firma) acota a las vistas por primera
+vez desde un momento, para el resumen diario.
+
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
 
 from __future__ import annotations
@@ -81,6 +84,9 @@ class FiltroOfertas:
     incluir_vencidas: bool = False
     limite: int = 50
     idioma: str | None = None
+    # Solo las vistas por primera vez desde este momento (resumen diario). Se filtra ANTES del
+    # límite: si no, las más antiguas con más puntaje llenaban el cupo (revisión Sourcery, PR #16).
+    vistas_desde: datetime | None = None
 
     def __post_init__(self) -> None:
         if self.idioma is not None and self.idioma not in IDIOMAS_FILTRO:

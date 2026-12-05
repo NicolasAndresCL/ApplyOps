@@ -58,8 +58,9 @@ services:
       LIMITE_DOCUMENTOS_POR_HORA: ${LIMITE_DOCUMENTOS_POR_HORA:-20}
       APAGADO_DRENAJE_SEGUNDOS: ${APAGADO_DRENAJE_SEGUNDOS:-30}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
-    # Más que el drenaje y el --timeout-graceful-shutdown (30 s): docker manda SIGKILL al vencer.
-    stop_grace_period: 45s
+    # Apagado = hasta 30 s de peticiones en curso (--timeout-graceful-shutdown) + hasta
+    # APAGADO_DRENAJE_SEGUNDOS (30) de recolecciones, en paralelo. Docker manda SIGKILL al vencer.
+    stop_grace_period: 75s
     volumes:
       # El perfil real no entra en la imagen: se monta de solo lectura.
       - ./perfil:/app/perfil:ro

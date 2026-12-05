@@ -14,7 +14,9 @@ Desde la 0.11.0 el repositorio de ofertas implementa `otras_del_grupo` (deduplic
 reloj manual (`RelojManual`) para probar el circuit breaker. Desde la 0.12.0 el contenedor de prueba
 arma también el resumen diario (`ResumirDia`) sobre los mismos fakes.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-04
+Los repositorios en memoria respetan `vistas_desde` igual que los reales.
+
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
 
 from __future__ import annotations
@@ -684,6 +686,7 @@ class RepoEnMemoria:
             and (filtro.incluir_descartadas or not p.puntaje.descartada)
             and (filtro.incluir_vencidas or p.vencida_en is None)
             and filtro.acepta_idioma(p.oferta.idioma)
+            and (filtro.vistas_desde is None or p.vista_en >= filtro.vistas_desde)
         ]
         filas.sort(key=lambda p: (-p.puntaje.total, p.oferta.clave))
         return filas[: filtro.limite]
@@ -839,6 +842,7 @@ class RepoOportunidadesEnMemoria:
             and (filtro.fuente is None or p.oportunidad.fuente == filtro.fuente)
             and (filtro.incluir_descartadas or not p.puntaje.descartada)
             and (filtro.incluir_vencidas or p.vencida_en is None)
+            and (filtro.vistas_desde is None or p.vista_por_primera_vez >= filtro.vistas_desde)
         ]
         filas.sort(key=lambda p: (-p.puntaje.total, p.oportunidad.clave))
         return filas[: filtro.limite]

@@ -10,7 +10,9 @@ Las fechas se guardan en UTC (las de Mercado Público llegan con zona `America/S
 las devuelve sin zona: al leer se les vuelve a poner UTC. Los textos se recortan al largo de su
 columna para que una fuente verbosa no tumbe el guardado en PostgreSQL.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
+Desde la 0.12.0 `listar` aplica `vistas_desde` sobre `vista_por_primera_vez`, antes del límite.
+
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
 
 from __future__ import annotations
@@ -81,6 +83,10 @@ class RepoOportunidadesExternasSqlAlchemy:
             consulta = consulta.where(OportunidadExternaFila.descarte.is_(None))
         if not filtro.incluir_vencidas:
             consulta = consulta.where(OportunidadExternaFila.vencida_en.is_(None))
+        if filtro.vistas_desde is not None:
+            consulta = consulta.where(
+                OportunidadExternaFila.vista_por_primera_vez >= _a_utc(filtro.vistas_desde)
+            )
         consulta = consulta.order_by(
             OportunidadExternaFila.puntaje.desc(),
             OportunidadExternaFila.cierra_en.asc().nulls_last(),

@@ -24,7 +24,10 @@ una consulta responde cierra el circuito. Vencido el enfriamiento la fuente vuel
 `BREAKER_FALLOS` ciclos. El estado vive en memoria (se pierde al reiniciar: es solo un freno) y
 `estado_fuentes()` lo expone junto con el último resultado de cada fuente para `GET /fuentes`.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
+Desde la 0.12.0 `esperar_libre()` deja que el apagado espere a un ciclo en curso (también
+uno manual) antes de cerrar los recursos.
+
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
 
 from __future__ import annotations
@@ -134,6 +137,16 @@ class RecolectarOfertas:
         self._circuitos: dict[str, _Circuito] = {f.nombre: _Circuito() for f in self._fuentes}
         # Lo último de cada fuente, en memoria: se pierde al reiniciar (es solo informativo).
         self._ultimos: dict[str, tuple[ResultadoFuente, datetime]] = {}
+
+    def esperar_libre(self, timeout_s: float) -> bool:
+        """Espera hasta `timeout_s` a que no haya un ciclo corriendo (manual o programado).
+
+        La usa el apagado antes de cerrar el cliente HTTP y la base: un hilo no se puede matar.
+        """
+        if not self._candado.acquire(timeout=timeout_s):
+            return False
+        self._candado.release()
+        return True
 
     def ejecutar(self) -> ResumenRecoleccion:
         """Corre un ciclo. Lanza `RecoleccionEnCursoError` si ya hay otro corriendo."""

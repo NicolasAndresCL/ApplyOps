@@ -12,7 +12,9 @@ Desde la 0.11.0 `guardar` calcula la columna `grupo` (`domain.dedupe.grupo_de`) 
 así un título corregido por la fuente cambia de grupo, y `otras_del_grupo` lista las hermanas
 vigentes de una oferta por esa columna indexada.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-11-25
+Desde la 0.12.0 `listar` aplica `vistas_desde` (en UTC) en la consulta, antes del límite.
+
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
 
 from __future__ import annotations
@@ -86,6 +88,8 @@ class RepoOfertasSqlAlchemy:
             consulta = consulta.where(OfertaFila.idioma.is_(None))
         elif filtro.idioma is not None:
             consulta = consulta.where(OfertaFila.idioma == filtro.idioma)
+        if filtro.vistas_desde is not None:
+            consulta = consulta.where(OfertaFila.vista_en >= filtro.vistas_desde.astimezone(UTC))
         consulta = consulta.order_by(
             OfertaFila.puntaje.desc(),
             OfertaFila.publicada_en.desc().nulls_last(),

@@ -253,3 +253,74 @@ async def test_el_cliente_de_la_ui_manda_el_token() -> None:
     await cliente.cerrar()
 
     assert recibidas == [f"Bearer {TOKEN}"]
+
+
+class TestRevisionSourcery:
+    """Hallazgos de la revisión del PR #16, con su regresión."""
+
+    def test_un_solo_cupo_no_tumba_el_arranque(self) -> None:
+        app = crear_app(
+            contenedor_de_prueba(RepoEnMemoria()), OpcionesApi(cupos_por_hora={"documentos": 1})
+        )
+        with TestClient(app) as cliente:
+            # Sin clave «recolecciones» = sin límite, no KeyError.
+            assert {cliente.post("/recolecciones").status_code for _ in range(3)} == {200}
+
+    def test_la_documentacion_es_publica_y_declara_bearer(self) -> None:
+        app = crear_app(contenedor_de_prueba(RepoEnMemoria()), OpcionesApi(token=SecretStr(TOKEN)))
+        with TestClient(app) as cliente:
+            assert cliente.get("/docs").status_code == 200
+            esquema = cliente.get("/openapi.json").json()
+
+        assert esquema["components"]["securitySchemes"]["token"] == {
+            "type": "http",
+            "scheme": "bearer",
+        }
+        assert esquema["security"] == [{"token": []}]
+        assert esquema["paths"]["/health"]["get"]["security"] == []
+        assert "security" not in esquema["paths"]["/ofertas"]["get"]  # hereda el global
+
+    def test_sin_token_el_openapi_no_declara_seguridad(self) -> None:
+        with TestClient(crear_app(contenedor_de_prueba(RepoEnMemoria()))) as cliente:
+            assert "security" not in cliente.get("/openapi.json").json()
+
+
+class CandadoOcupado:
+    """Un recolector con un ciclo (p. ej. manual) que dura `segundos` en otro hilo."""
+
+    def __init__(self, segundos: float) -> None:
+        self._candado = threading.Lock()
+        self._candado.acquire()
+        threading.Timer(segundos, self._candado.release).start()
+
+    def esperar_libre(self, timeout_s: float) -> bool:
+        if not self._candado.acquire(timeout=timeout_s):
+            return False
+        self._candado.release()
+        return True
+
+
+class TestDrenarAlApagar:
+    def test_espera_a_una_recoleccion_manual_en_curso(self) -> None:
+        """Revisión Sourcery (PR #16): solo se drenaban las programadas; una manual seguía
+        usando la base después de `liberar()`."""
+        from applyops.main import _drenar
+
+        inicio = time.perf_counter()
+        libre = asyncio.run(_drenar([], [CandadoOcupado(0.3)], drenaje_s=5))
+
+        assert libre
+        assert time.perf_counter() - inicio >= 0.25
+
+    def test_si_no_termina_a_tiempo_avisa_para_no_cerrar_los_recursos(self) -> None:
+        from applyops.main import _drenar
+
+        ocupado = CandadoOcupado(0.5)
+        assert not asyncio.run(_drenar([], [ocupado], drenaje_s=0.05))
+        assert ocupado.esperar_libre(2)  # que el Timer no quede vivo para el resto de la suite
+
+    def test_los_recolectores_reales_exponen_esperar_libre(self) -> None:
+        contenedor = contenedor_de_prueba(RepoEnMemoria())
+
+        assert contenedor.recolectar.esperar_libre(0.1)
+        assert contenedor.recolectar_oportunidades.esperar_libre(0.1)

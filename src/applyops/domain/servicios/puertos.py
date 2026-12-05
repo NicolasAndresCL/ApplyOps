@@ -4,7 +4,10 @@ Desde la 0.8.0 incluye `RepoContratos` (contratos de mantención con su historia
 la 0.10.0 suma los de las oportunidades externas: `FuenteOportunidades` (licitaciones y encargos
 freelance), `ResultadoBusquedaOportunidades`, `FiltroOportunidades` y `RepoOportunidadesExternas`.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
+Desde la 0.12.0 `FiltroOportunidades.vistas_desde` acota a las vistas por primera vez desde un
+momento, para el resumen diario.
+
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
 
 from __future__ import annotations
@@ -65,6 +68,8 @@ class FiltroOportunidades:
     incluir_descartadas: bool = False
     incluir_vencidas: bool = False
     limite: int = 50
+    # Solo las vistas por primera vez desde este momento (resumen diario), antes del límite.
+    vistas_desde: datetime | None = None
 
 
 class RepoOportunidadesExternas(Protocol):

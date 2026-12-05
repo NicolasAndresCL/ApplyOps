@@ -176,7 +176,7 @@ python -m applyops.adapters.inbound.ui.main               # UI en :8080 (otra te
 | GET | `/health` | Vivo: responde sin tocar dependencias. |
 | GET | `/ready` | Listo: 200 si la base responde, 503 si no. |
 | GET | `/metrics` | Métricas en formato Prometheus: peticiones y latencia por ruta, estado de cada fuente, versión. |
-| GET | `/avisos/diario` | Resumen para n8n: ofertas y oportunidades nuevas (`horas`, 1–168; `min_puntaje`; `tope`, 1–20) y seguimientos pendientes, con `hay_novedades` y `texto` listo para Telegram. |
+| GET | `/avisos/diario` | Resumen para n8n: ofertas y oportunidades nuevas (`horas`, 1–168; `min_puntaje`, 0–100; `tope`, 1–20; fuera de rango: 422 `entrada_invalida`) y seguimientos pendientes, con `hay_novedades` y `texto` listo para Telegram (una línea por campo; licitaciones ya cerradas fuera). |
 | GET | `/ofertas` | Bandeja priorizada. Query: `min_puntaje` (0–100), `incluir_descartadas`, `incluir_vencidas`, `idioma` (`es`, `en`, `pt` o `no_indica`), `limite` (1–500). |
 | GET | `/ofertas/{clave}` | Detalle con descripción y desglose del puntaje. |
 | POST | `/ofertas` | Carga a mano una oferta (LinkedIn, Indeed…); 201 con la oferta puntuada. La misma URL actualiza. |
@@ -251,7 +251,6 @@ Todo error tiene la misma forma; el cliente distingue por `codigo`:
 | `oportunidad_externa_invalida` | 422 | Una fuente entregó una oportunidad sin los datos mínimos. |
 | `cotizacion_invalida` | 422 | Paquete, extra o plan que no está en el catálogo. |
 | `cotizacion_no_guardada` | 404 | La oportunidad aún no tiene cotización. |
-| `aviso_invalido` | 422 | El resumen diario se pidió con parámetros fuera de rango. |
 | `no_autenticado` | 401 | Con `API_TOKEN` definido: falta `Authorization: Bearer …` o el token no coincide. |
 | `limite_frecuencia` | 429 | Se agotó el cupo por hora de una ruta cara; `Retry-After` dice cuántos segundos esperar. |
 | `ruta_no_encontrada` / `metodo_no_permitido` | 404 / 405 | La ruta o el método no existen. |
@@ -260,7 +259,8 @@ Todo error tiene la misma forma; el cliente distingue por `codigo`:
 Cada respuesta trae `X-Correlation-ID` (se respeta el que envíe el cliente) y los logs JSON lo incluyen.
 
 **Autenticación.** Con `API_TOKEN` definido, todo salvo `/health` y `/ready` exige
-`Authorization: Bearer <token>` (también `/metrics` y `/docs`). La UI manda el mismo token desde el
+`Authorization: Bearer <token>` (también `/metrics`). La documentación (`/docs`, `/openapi.json`) queda
+pública —el código ya lo es— y declara el esquema Bearer: en Swagger, «Authorize» con el token. La UI manda el mismo token desde el
 servidor; n8n y Prometheus lo llevan en su configuración. Sin `API_TOKEN` no se pide nada: solo vale
 mientras la API escuche en `127.0.0.1` ([ADR 0009](docs/adr/0009-exponer-la-api.md)).
 
@@ -384,7 +384,7 @@ nuevo con Python 3.14 (el runner solo ve lo versionado):
 
 1. `ruff check` y `ruff format --check`.
 2. `mypy` estricto (con el plugin de Pydantic).
-3. `pytest` con cobertura mínima del **80 %**: hoy **1143 tests, 98 %**, en ~110 s. En CI los de
+3. `pytest` con cobertura mínima del **80 %**: hoy **1156 tests, 98 %**, en ~110 s. En CI los de
    integración corren contra **PostgreSQL 16** (`DATABASE_URL_TEST`); en local, contra SQLite si no está
    definida. El esquema de prueba se crea **con las migraciones**, y un test compara modelos y
    migraciones. Los de la UI usan el `User` simulado de NiceGUI hablando por `httpx.ASGITransport` con la

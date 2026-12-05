@@ -26,6 +26,16 @@ Hito 6, **la parte que no necesita el VPS**: lo que la API tiene que traer antes
 - Variables `API_TOKEN`, `API_EXIGIR_TOKEN`, `LIMITE_RECOLECCIONES_POR_HORA`, `LIMITE_DOCUMENTOS_POR_HORA` y
   `APAGADO_DRENAJE_SEGUNDOS`; dependencia `prometheus-client`.
 - Runbook `api-rechaza-peticiones` (401 y 429).
+- La documentación (`/docs`, `/openapi.json`) es pública aun con token y declara el esquema Bearer («Authorize» en
+  Swagger).
+
+### Revisión del PR (Sourcery, PR #16), corregido antes de publicar
+- El resumen diario filtra la ventana en la base antes del límite de lectura (las antiguas con más puntaje dejaban
+  fuera a las nuevas), deja fuera las licitaciones cuyo cierre ya pasó, pone cada campo externo en una sola línea y
+  solo enlaza URL `http(s)` (un título con saltos de línea podía falsificar el aviso), y sin novedades nombra la
+  ventana pedida.
+- Un ciclo de oportunidades `parcial` cuenta como error en `/metrics`.
+- `OpcionesApi` con un solo cupo ya no tumba el arranque: el que falta queda sin límite.
 
 ### Cambiado
 - (patch) **Access log en JSON** escrito por la app (método, plantilla de ruta, estado, duración y `correlation_id`);
@@ -36,7 +46,8 @@ Hito 6, **la parte que no necesita el VPS**: lo que la API tiene que traer antes
 ### Corregido
 - (patch) **Apagado durante una recolección programada**: el hilo seguía corriendo mientras se cerraban el cliente
   HTTP y el motor de la base. Ahora se espera hasta `APAGADO_DRENAJE_SEGUNDOS` a que termine; uvicorn espera 30 s a
-  las peticiones en curso (`--timeout-graceful-shutdown`) y Compose da 45 s antes del SIGKILL.
+  las peticiones en curso (`--timeout-graceful-shutdown`), el drenaje cubre también una recolección **manual** en curso y
+  corre en paralelo, y Compose da 75 s antes del SIGKILL. Si algo no termina, no se cierran cliente ni base.
 
 ## [0.11.0] — 2026-12-02
 

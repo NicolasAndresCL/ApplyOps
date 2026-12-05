@@ -151,3 +151,18 @@ def test_el_color_message_de_uvicorn_no_entra_al_json() -> None:
     registro.color_message = "\x1b[36mStarted\x1b[0m"
 
     assert "color_message" not in FormatoJson().format(registro)
+
+
+def test_un_ciclo_parcial_de_oportunidades_cuenta_como_error() -> None:
+    """Revisión Sourcery (PR #16): `parcial` salía como sano en `/metrics`."""
+    contenedor = contenedor_de_prueba(
+        RepoEnMemoria(),
+        fuentes_oportunidades=[
+            FuenteOportunidadesFalsa("gob", completa=False, motivo="cortó por tope")
+        ],
+    )
+    with TestClient(crear_app(contenedor)) as cliente:
+        cliente.post("/recolecciones/oportunidades")
+        texto = _metricas(cliente)
+
+    assert 'applyops_fuente_ultimo_ciclo_con_error{fuente="gob",tipo="oportunidades"} 1.0' in texto

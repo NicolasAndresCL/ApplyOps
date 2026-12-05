@@ -21,7 +21,8 @@ decidir:
 
 - **Token Bearer estático** (`API_TOKEN`, ≥ 32 caracteres, `SecretStr`), comparado con `secrets.compare_digest`.
   Toda ruta salvo `/health` y `/ready` lo exige; esas dos quedan públicas porque el healthcheck de Docker y Traefik
-  no llevan cabeceras y no devuelven datos. `/metrics` y `/docs` sí lo exigen. Sin token configurado la API no pide
+  no llevan cabeceras y no devuelven datos. `/metrics` sí lo exige. La documentación (`/docs`, `/openapi.json`) es
+  pública —el código del repo ya lo es— y declara el esquema Bearer para que Swagger pueda autorizar. Sin token configurado la API no pide
   nada y lo avisa en el log; `API_EXIGIR_TOKEN=true` hace que **no arranque** sin token, para que un despliegue mal
   configurado falle al desplegar y no quede abierto. La UI usa el mismo token desde el servidor: nunca llega al
   navegador. Descartado OAuth/OIDC: un solo usuario y tres clientes máquina no lo justifican; la UI se protegerá en
@@ -46,7 +47,9 @@ decidir:
   romper el ADR 0003.
 - **Drenaje al apagar**: la recolección programada corre protegida (`asyncio.shield`); al cancelarla se espera hasta
   `APAGADO_DRENAJE_SEGUNDOS` (30) a que termine antes de cerrar el cliente HTTP y el motor. Uvicorn espera 30 s a las
-  peticiones en curso (`--timeout-graceful-shutdown`) y Compose da 45 s antes del SIGKILL.
+  peticiones en curso (`--timeout-graceful-shutdown`); después el `lifespan` espera en paralelo, con un solo tope, a las
+  tareas programadas y a cualquier recolección en curso (también una manual, por el candado de cada recolector). Si algo
+  no termina, no cierra el cliente HTTP ni el motor: el proceso sale igual. Compose da 75 s antes del SIGKILL.
 
 ## Consecuencias
 

@@ -4,15 +4,17 @@ Junta lo que ya exponen los otros casos de uso —ofertas agrupadas y sin vencer
 oportunidades y las postulaciones con seguimiento pendiente— y se lo pasa al dominio
 (`armar_resumen_diario`), que decide la ventana, el umbral y el orden. Reusa `ConsultarOfertas`
 para que el resumen herede la deduplicación (una vacante en tres fuentes sale una vez) y el
-ocultamiento de lo vencido.
+ocultamiento de lo vencido. La ventana (`vistas_desde`) se aplica en los repositorios, ANTES del
+límite de lectura: ordenadas por puntaje, las antiguas llenaban el cupo y dejaban fuera las nuevas
+(revisión Sourcery, PR #16).
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-04
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from applyops.application.consultar import ConsultarOfertas
@@ -56,18 +58,20 @@ class ResumirDia:
         min_puntaje: int = MIN_PUNTAJE_POR_DEFECTO,
         tope: int = TOPE_POR_DEFECTO,
     ) -> ResumenDiario:
+        ahora = self._reloj()
+        desde = ahora - timedelta(hours=horas)
         ofertas = self._ofertas.listar(
-            FiltroOfertas(min_puntaje=min_puntaje, limite=LIMITE_LECTURA)
+            FiltroOfertas(min_puntaje=min_puntaje, limite=LIMITE_LECTURA, vistas_desde=desde)
         )
         oportunidades = self._oportunidades.listar(
-            FiltroOportunidades(min_puntaje=min_puntaje, limite=LIMITE_LECTURA)
+            FiltroOportunidades(min_puntaje=min_puntaje, limite=LIMITE_LECTURA, vistas_desde=desde)
         )
         seguimientos = self._postulaciones.listar(solo_seguimiento=True)
         return armar_resumen_diario(
             ofertas=[o.representante for o in ofertas],
             oportunidades=[o.puntuada for o in oportunidades],
             seguimientos=[s.postulacion for s in seguimientos],
-            ahora=self._reloj(),
+            ahora=ahora,
             zona=self._zona,
             horas=horas,
             min_puntaje=min_puntaje,

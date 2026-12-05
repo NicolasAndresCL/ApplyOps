@@ -182,3 +182,15 @@ def test_una_inexistente_lanza_no_encontrada(repo: RepoOportunidadesExternasSqlA
         repo.obtener("mercadopublico:nada")
     with pytest.raises(OportunidadExternaNoEncontradaError):
         repo.marcar_en_embudo("mercadopublico:nada", "op1")
+
+
+def test_listar_filtra_vistas_desde_antes_del_limite(
+    repo: RepoOportunidadesExternasSqlAlchemy,
+) -> None:
+    vieja = _puntuada(una_externa(id_externo="vieja"), visto=AHORA - timedelta(days=3))
+    nueva = _puntuada(una_externa(id_externo="nueva"), visto=AHORA)
+    repo.guardar([vieja, nueva])
+
+    filtro = FiltroOportunidades(limite=1, vistas_desde=AHORA - timedelta(hours=24))
+
+    assert [p.oportunidad.id_externo for p in repo.listar(filtro)] == ["nueva"]

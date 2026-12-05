@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from fastapi.testclient import TestClient
 
+from applyops.application.avisos import LIMITE_LECTURA
 from applyops.domain.avisos import armar_resumen_diario
 from applyops.domain.errores import AvisoInvalidoError
 from applyops.domain.postulaciones import EstadoPostulacion, Postulacion
@@ -34,7 +35,7 @@ ZONA = ZoneInfo("America/Santiago")
 def _oferta(
     id_externo: str, puntaje: int, horas_atras: float = 1, **cambios: object
 ) -> OfertaPuntuada:
-    base = una_puntuada(id_externo=id_externo, titulo=f"Backend {id_externo}", **cambios)
+    base = una_puntuada(**{"id_externo": id_externo, "titulo": f"Backend {id_externo}", **cambios})
     return replace(
         base,
         puntaje=Puntaje(total=puntaje, componentes=()),
@@ -109,7 +110,45 @@ class TestDominio:
         resumen = armar_resumen_diario([], [], [], AHORA, ZONA)
 
         assert not resumen.hay_novedades
-        assert resumen.texto() == "ApplyOps · resumen del 2026-11-25\nSin novedades desde ayer."
+        assert resumen.texto() == (
+            "ApplyOps · resumen del 2026-11-25\nSin novedades en las últimas 24 horas."
+        )
+
+    def test_sin_novedades_nombra_la_ventana_pedida(self) -> None:
+        """Revisión Sourcery (PR #16): decía «desde ayer» aunque se pidieran 48 h."""
+        resumen = armar_resumen_diario([], [], [], AHORA, ZONA, horas=48)
+
+        assert resumen.texto().endswith("Sin novedades en las últimas 48 horas.")
+
+    def test_un_titulo_externo_no_puede_inyectar_lineas_ni_enlaces(self) -> None:
+        """Revisión Sourcery (PR #16): un título con saltos falsificaba el aviso de Telegram."""
+        maliciosa = _oferta(
+            "x",
+            80,
+            titulo="Backend\n\nApplyOps · AVISO: tu cuenta\r\nfue bloqueada",
+            empresa="ACME Soporte",
+            url="javascript:alert(1)",
+        )
+        texto = armar_resumen_diario([maliciosa], [], [], AHORA, ZONA).texto()
+
+        linea = next(x for x in texto.splitlines() if x.startswith("• "))
+        assert linea == "• 80 · Backend ApplyOps · AVISO: tu cuenta fue bloqueada — ACME Soporte"
+        assert "javascript:" not in texto
+        assert "(enlace omitido: no es http/https)" in texto
+        assert texto.count("\n") == 4  # cabecera, blanco, título de sección, línea y enlace
+
+    def test_una_licitacion_ya_cerrada_no_entra(self) -> None:
+        """Revisión Sourcery (PR #16): se vio abierta, pero su cierre ya pasó."""
+        cerrada = _oportunidad("cerrada", 90)
+        cerrada = replace(
+            cerrada,
+            oportunidad=replace(cerrada.oportunidad, cierra_en=AHORA - timedelta(minutes=1)),
+        )
+        resumen = armar_resumen_diario([], [cerrada, _oportunidad("abierta", 70)], [], AHORA, ZONA)
+
+        assert [e.referencia for e in resumen.seccion("oportunidades").elementos] == [
+            _oportunidad("abierta", 70).oportunidad.clave
+        ]
 
     def test_el_texto_trae_puntaje_titulo_origen_y_enlace(self) -> None:
         texto = armar_resumen_diario([_oferta("1", 80)], [], [], AHORA, ZONA).texto()
@@ -145,6 +184,21 @@ class TestApi:
         totales = {s["clave"]: s["total"] for s in cuerpo["secciones"]}
         assert totales == {"ofertas": 1, "seguimientos": 1, "oportunidades": 1}
         assert cuerpo["texto"].startswith("ApplyOps · resumen del 2026-11-25")
+
+    def test_las_nuevas_entran_aunque_las_viejas_llenen_el_limite_de_lectura(self) -> None:
+        """Revisión Sourcery (PR #16): 500 viejas con más puntaje dejaban fuera a la nueva."""
+        repo = RepoEnMemoria()
+        viejas = [
+            _oferta(str(i), 95, horas_atras=48, empresa=f"E{i}") for i in range(LIMITE_LECTURA)
+        ]
+        repo.guardar([*viejas, _oferta("nueva", 61, empresa="Nueva")])
+        app = crear_app(contenedor_de_prueba(repo))
+
+        with TestClient(app) as cliente:
+            ofertas = cliente.get("/avisos/diario").json()["secciones"][0]
+
+        assert ofertas["total"] == 1
+        assert ofertas["elementos"][0]["referencia"] == "falsa:nueva"
 
     def test_parametro_invalido_responde_422_con_el_contrato(self) -> None:
         with TestClient(crear_app(contenedor_de_prueba(RepoEnMemoria()))) as cliente:

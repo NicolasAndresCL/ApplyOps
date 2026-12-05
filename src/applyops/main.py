@@ -29,20 +29,23 @@ Desde la 0.12.0 (hito 6, la parte que no depende del VPS) `crear_app` recibe sus
 `OpcionesApi` declarativo (intervalos, token, cupos por hora, drenaje) que en producción sale de
 `Settings`, y monta, de afuera hacia adentro: correlación → observabilidad (access log JSON y
 métricas) → token → límites de frecuencia. Expone `/metrics` y `/avisos/diario`, y arma el
-resumen diario (`ResumirDia`) sobre los mismos casos de uso de consulta.
+resumen diario (`ResumirDia`) sobre los mismos casos de uso de consulta. Al apagar, `_drenar()`
+cancela las tareas programadas y espera EN PARALELO (un solo tope, `drenaje_s`) a que ningún
+recolector tenga un ciclo en curso, manual incluido; si alguno no termina, no se cierran el cliente
+HTTP ni el motor (revisión Sourcery, PR #16). Con token, el OpenAPI declara el esquema Bearer.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-04
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
 
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
-from collections.abc import AsyncIterator, Callable, Mapping
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import Protocol
 
 import anthropic
 import httpx
@@ -69,6 +72,7 @@ from applyops.adapters.inbound.api.errores import registrar_manejadores
 from applyops.adapters.inbound.api.observabilidad import MetricasHttp, middleware_observabilidad
 from applyops.adapters.inbound.api.observabilidad import router as router_metricas
 from applyops.adapters.inbound.api.proteccion import (
+    declarar_bearer,
     middleware_limites,
     middleware_token,
     reglas_limite,
@@ -286,6 +290,29 @@ def construir_contenedor(settings: Settings) -> tuple[Contenedor, Callable[[], N
     return contenedor, liberar
 
 
+class _ConCandado(Protocol):
+    def esperar_libre(self, timeout_s: float) -> bool: ...
+
+
+async def _drenar(
+    tareas: Sequence[asyncio.Task[None]], recolectores: Sequence[_ConCandado], drenaje_s: float
+) -> bool:
+    """Cancela las tareas programadas y espera, EN PARALELO y con un solo tope, a que terminen y a
+    que ningún recolector tenga un ciclo en curso (también uno manual). ¿Quedó todo libre?
+
+    En paralelo para que el apagado total no pase de `drenaje_s` aunque haya dos recolecciones
+    (revisión Sourcery, PR #16: en serie podía superar el `stop_grace_period` de Compose).
+    """
+    for tarea in tareas:
+        tarea.cancel()
+    libres = await asyncio.gather(
+        *(asyncio.to_thread(r.esperar_libre, drenaje_s) for r in recolectores),
+        *tareas,
+        return_exceptions=True,
+    )
+    return all(libre is True for libre in libres[: len(recolectores)])
+
+
 def crear_app(contenedor: Contenedor | None = None, opciones: OpcionesApi | None = None) -> FastAPI:
     """Construye la app. Sin `contenedor`, lo arma desde el entorno (producción)."""
     liberar: Callable[[], None] = lambda: None  # noqa: E731 - no-op si el contenedor viene de afuera
@@ -297,6 +324,7 @@ def crear_app(contenedor: Contenedor | None = None, opciones: OpcionesApi | None
     opciones = opciones or OpcionesApi()
     if opciones.token is None:
         logger.warning("API sin token: solo debe escuchar en 127.0.0.1")
+    recolectores = (contenedor.recolectar, contenedor.recolectar_oportunidades)
     programadas = (
         (contenedor.recolectar, opciones.intervalo_horas, "ofertas"),
         (
@@ -327,11 +355,15 @@ def crear_app(contenedor: Contenedor | None = None, opciones: OpcionesApi | None
         try:
             yield
         finally:
-            for tarea in tareas:
-                tarea.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await tarea
-            liberar()
+            if await _drenar(tareas, recolectores, opciones.drenaje_s):
+                liberar()
+            else:
+                # Un hilo no se puede matar: cerrar cliente y motor bajo sus pies lo haría fallar
+                # a medias. El proceso está saliendo y el sistema libera las conexiones igual.
+                logger.warning(
+                    "Una recolección no terminó en el drenaje: no se cierran cliente ni base",
+                    extra={"drenaje_s": opciones.drenaje_s},
+                )
 
     app = FastAPI(
         title="ApplyOps",
@@ -345,6 +377,7 @@ def crear_app(contenedor: Contenedor | None = None, opciones: OpcionesApi | None
     app.middleware("http")(middleware_limites(reglas_limite(dict(opciones.cupos_por_hora))))
     if opciones.token is not None:
         app.middleware("http")(middleware_token(opciones.token))
+        declarar_bearer(app)
     app.middleware("http")(middleware_observabilidad(app.state.metricas))
     app.middleware("http")(middleware_correlacion)
     registrar_manejadores(app)

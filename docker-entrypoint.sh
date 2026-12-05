@@ -4,7 +4,7 @@
 # y cierra limpio en vez de morir a los 10 s.
 #   --no-access-log: el access log lo escribe la app en JSON, con correlation_id (0.12.0).
 #   --timeout-graceful-shutdown 30: al apagar espera hasta 30 s a las peticiones en curso
-#     (p. ej. una recolección manual); compose le da 45 s antes del SIGKILL (stop_grace_period).
+#     (p. ej. una recolección manual); luego el lifespan drena hasta 30 s más; compose da 75 s.
 set -eu
 
 alembic upgrade head

@@ -19,7 +19,10 @@ global chocaría por nombres repetidos):
   (`time() - … > 2 ciclos`), que es lo que de verdad le importa al usuario.
 - `applyops_info{version}` = 1.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-04
+Un ciclo de oportunidades `parcial` cuenta como `ultimo_ciclo_con_error` = 1 (revisión Sourcery,
+PR #16): lo que falta no llegó.
+
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
 
 from __future__ import annotations
@@ -49,6 +52,8 @@ logger = logging.getLogger("applyops.acceso")
 RUTAS_DE_SONDA = frozenset({"/health", "/ready", "/metrics"})
 # Peticiones que no calzan con ninguna ruta (404): una sola etiqueta, no una por path inventado.
 RUTA_DESCONOCIDA = "sin_ruta"
+# Un ciclo «parcial» también es degradación: lo que falta no llegó (revisión Sourcery, PR #16).
+ESTADOS_CON_ERROR = frozenset({"error", "parcial"})
 # Cubre desde lo instantáneo hasta una recolección o un CV con Claude (~2 min).
 LIMITES_DURACION_S = (0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120)
 MS_POR_SEGUNDO = 1000
@@ -87,7 +92,7 @@ def filas_de_fuentes(contenedor: Contenedor) -> list[FilaFuente]:
             nombre=e.nombre,
             habilitada=e.configurada,
             ultimo_ciclo=e.ultima_en.timestamp() if e.ultima_en else None,
-            con_error=bool(e.ultima and e.ultima.estado == "error"),
+            con_error=bool(e.ultima and e.ultima.estado in ESTADOS_CON_ERROR),
             encontradas=e.ultima.encontradas if e.ultima else 0,
             circuito_abierto=None,
         )
