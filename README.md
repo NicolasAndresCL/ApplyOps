@@ -172,6 +172,11 @@ Compose sigue siendo la forma de trabajar en local. Para el VPS y para CI hay tr
 
 GitHub Actions sigue siendo el CI que decide el merge; Jenkins es la paridad self-hosted.
 
+**Imagen publicada**: cada tag `vX.Y.Z` dispara dos workflows, `release.yml` (la release con las notas del CHANGELOG) e
+`imagen.yml`, que construye la imagen, comprueba que trae la versión del tag, que no lleva el perfil real ni `.env`
+y que no corre como root, y recién entonces la sube a `ghcr.io/nicolasandrescl/applyops:X.Y.Z` con procedencia y
+SBOM. Sin `latest`: el overlay `vps` despliega siempre una versión exacta.
+
 ## Correr en local sin Docker
 
 Requiere **Python 3.14** y un PostgreSQL (o SQLite para probar: `sqlite+pysqlite:///applyops.db`).

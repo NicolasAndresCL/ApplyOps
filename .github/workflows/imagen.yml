@@ -1,0 +1,123 @@
+name: Imagen
+
+# Publica la imagen de la app en GitHub Container Registry con la versión exacta del tag
+# (`v0.13.0` → `ghcr.io/<dueño>/applyops:0.13.0`), que es lo que el overlay `vps` de Kubernetes
+# despliega (`images:` en deploy/k8s). Sin `latest`: el clúster siempre nombra una versión.
+#
+# `workflow_dispatch` sirve para publicar la imagen de un tag que ya existía (p. ej. uno anterior a
+# este workflow): se le pasa el tag y construye ESE commit, no `main`.
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag ya publicado cuya imagen se construye (p. ej. v0.13.0)"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: imagen-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  imagen:
+    name: Construir, verificar y publicar la imagen
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write # solo este job sube al registro, con el GITHUB_TOKEN (sin PAT)
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - name: El tag tiene forma vX.Y.Z
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] \
+            || { echo "::error::'$TAG' no es un tag vX.Y.Z"; exit 1; }
+
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
+
+      - name: Versión e imagen
+        run: |
+          v="${TAG#v}"
+          grep -qF "version = \"$v\"" pyproject.toml \
+            || { echo "::error::pyproject.toml no tiene version = \"$v\""; exit 1; }
+          # GHCR exige minúsculas; el dueño del repo puede tener mayúsculas.
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+          echo "IMAGEN=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/applyops" >> "$GITHUB_ENV"
+
+      - uses: docker/setup-buildx-action@v4
+
+      # 1) Se construye y se carga en el runner, SIN subir: nada llega al registro sin pasar las
+      #    comprobaciones de abajo.
+      - name: Construir (local)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: applyops:verificar
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: La imagen trae la versión del tag
+        run: |
+          dentro="$(docker run --rm --entrypoint python applyops:verificar \
+            -c 'import applyops; print(applyops.__version__)')"
+          [ "$dentro" = "$VERSION" ] \
+            || { echo "::error::la imagen dice $dentro y el tag $VERSION"; exit 1; }
+
+      - name: Ningún perfil real ni .env dentro de la imagen
+        run: |
+          # La imagen es pública: solo pueden ir los ejemplos versionados de perfil/.
+          privados="$(docker run --rm --entrypoint sh applyops:verificar -c \
+            'ls perfil/*.yaml 2>/dev/null | grep -v "\.example\.yaml$"; ls -a | grep -x "\.env" || true')"
+          [ -z "$privados" ] || { echo "::error::archivos privados en la imagen: $privados"; exit 1; }
+
+      - name: Corre como usuario sin privilegios
+        run: |
+          uid="$(docker run --rm --entrypoint id applyops:verificar -u)"
+          [ "$uid" != 0 ] || { echo "::error::la imagen corre como root"; exit 1; }
+
+      - name: Etiquetas OCI
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGEN }}
+          # Solo la versión exacta: un tag mutable (latest, 0.13) movería lo desplegado sin que
+          # cambie el manifiesto.
+          tags: type=raw,value=${{ env.VERSION }}
+          labels: |
+            org.opencontainers.image.version=${{ env.VERSION }}
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      # 2) Misma construcción (sale de la caché) y ahora sí al registro, con procedencia y SBOM.
+      - name: Publicar
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          provenance: mode=max
+          sbom: true
+
+      - name: Resumen
+        run: |
+          {
+            echo "### Imagen publicada"
+            echo
+            echo "\`${IMAGEN}:${VERSION}\`"
+            echo
+            echo "Despliegue: \`images:\` del overlay \`deploy/k8s/overlays/vps\` (el tag lo fija la base)."
+          } >> "$GITHUB_STEP_SUMMARY"
