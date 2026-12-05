@@ -6,6 +6,12 @@ Todos los cambios relevantes de ApplyOps. Formato
 
 ## [Sin publicar]
 
+### Cambiado
+
+- Dependabot ya no propone subir el Python de la imagen Docker de versión menor o mayor (3.14 → 3.15): esa
+  subida se hace como migración completa (pyproject, CI, Jenkinsfile, venv y Dockerfile juntos). Se cerró el PR
+  #12, que cambiaba solo el Dockerfile y habría dejado producción en una versión que los tests no prueban.
+
 ## [0.13.0] — 2026-12-05
 
 Infraestructura como código para el hito 6 ([ADR 0010](docs/adr/0010-infraestructura-como-codigo.md)): el despliegue
