@@ -13,7 +13,9 @@ docs
 scripts
 salida
 .env
-perfil/perfil.yaml
+# Perfil real (datos personales): NUNCA en la imagen, ni en una construida en local. Solo los ejemplos
+# versionados; el real se monta (Compose: ./perfil, k8s: Secret applyops-perfil) y si falta, se usa el ejemplo.
+perfil/*.yaml
+!perfil/*.example.yaml
 *.md
 !README.md
-perfil/catalogo_servicios.yaml
