@@ -304,6 +304,16 @@ def test_criterios_exigen_palabras_y_valores_validos() -> None:
         CriteriosOportunidades(palabras=(Skill("x"),), dias_minimos_preparacion=-1)
     with pytest.raises(CriteriosOportunidadesInvalidosError, match="multiplicador_titulo"):
         CriteriosOportunidades(palabras=(Skill("x"),), multiplicador_titulo=0)
+    with pytest.raises(CriteriosOportunidadesInvalidosError, match="entre 1 y 10"):
+        CriteriosOportunidades(palabras=(Skill("x"),), multiplicador_titulo=11)
+
+
+def test_los_campos_existentes_conservan_su_posicion() -> None:
+    # multiplicador_titulo se agregó AL FINAL: quien construía por posición no cambia de campo.
+    criterios = CriteriosOportunidades((Skill("x"),), 8, ("obra",))
+    assert criterios.saturacion_palabras == 8
+    assert criterios.palabras_excluidas == ("obra",)
+    assert criterios.multiplicador_titulo == 2
 
 
 def test_construir_palabra_traduce_el_error_de_peso() -> None:

@@ -50,6 +50,9 @@ FUENTES_OPORTUNIDADES = (FUENTE_MERCADO_PUBLICO, FUENTE_GETONBOARD_FREELANCE)
 # Valor de `tipo` para los encargos de Get on Board (Mercado Público usa L1, LE, LP…).
 TIPO_FREELANCE = "freelance"
 SEGUNDOS_POR_DIA = 86_400
+# Más que esto ya no cambia nada útil (una palabra de peso 1 en el título satura casi cualquier
+# `saturacion_palabras` razonable) y un valor desbocado en el YAML no debe tumbar la recolección.
+MULTIPLICADOR_TITULO_MAXIMO = 10
 
 # El puntaje de una oportunidad externa es un `Puntaje` como el de las ofertas: mismo total,
 # mismo desglose por componente y mismo motivo de descarte.
@@ -164,7 +167,8 @@ class CriteriosOportunidades:
       en título y descripción; `saturacion_palabras` es la suma de pesos que ya da el 100 % del
       componente, para que una descripción que lista de todo no gane a una precisa.
     - `multiplicador_titulo`: cuántas veces cuenta el peso de una palabra que aparece en el título
-      (1 = igual que en la descripción). Una palabra cuenta una sola vez: en el título si está ahí.
+      (1 = igual que en la descripción; tope `MULTIPLICADOR_TITULO_MAXIMO`). Una palabra cuenta
+      una sola vez: en el título si está ahí.
     - `palabras_excluidas`: si aparecen en el TÍTULO, la oportunidad se descarta (obra, aseo…).
     - `montos`: rango de interés por moneda. Sin rango para la moneda, el monto vale la mitad.
     - `tipos_permitidos`: tipos que no se descartan (L1, LE, freelance…). Un tipo desconocido
@@ -175,21 +179,24 @@ class CriteriosOportunidades:
 
     palabras: tuple[Skill, ...]
     saturacion_palabras: int = 10
-    multiplicador_titulo: int = 2
     palabras_excluidas: tuple[str, ...] = ()
     montos: Mapping[str, RangoMonto] = field(default_factory=dict)
     tipos_permitidos: tuple[str, ...] = ("L1", "LE", TIPO_FREELANCE)
     dias_minimos_preparacion: int = 5
     regiones: tuple[str, ...] = ()
     pesos: PesosOportunidades = field(default_factory=PesosOportunidades)
+    # Al FINAL a propósito: insertarlo antes correría la posición de los campos existentes.
+    multiplicador_titulo: int = 2
 
     def __post_init__(self) -> None:
         if not self.palabras:
             raise CriteriosOportunidadesInvalidosError("Se necesita al menos una palabra clave")
         if self.saturacion_palabras < 1:
             raise CriteriosOportunidadesInvalidosError("saturacion_palabras debe ser ≥ 1")
-        if self.multiplicador_titulo < 1:
-            raise CriteriosOportunidadesInvalidosError("multiplicador_titulo debe ser ≥ 1")
+        if not 1 <= self.multiplicador_titulo <= MULTIPLICADOR_TITULO_MAXIMO:
+            raise CriteriosOportunidadesInvalidosError(
+                f"multiplicador_titulo debe estar entre 1 y {MULTIPLICADOR_TITULO_MAXIMO}"
+            )
         if self.dias_minimos_preparacion < 0:
             raise CriteriosOportunidadesInvalidosError("dias_minimos_preparacion debe ser ≥ 0")
 

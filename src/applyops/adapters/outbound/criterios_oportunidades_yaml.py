@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from applyops.domain.errores import CriteriosOportunidadesInvalidosError
 from applyops.domain.servicios.oportunidades_externas import (
+    MULTIPLICADOR_TITULO_MAXIMO,
     CriteriosOportunidades,
     PesosOportunidades,
     RangoMonto,
@@ -51,7 +52,7 @@ class _PesosYaml(_Esquema):
 class _CriteriosYaml(_Esquema):
     palabras: tuple[_PalabraYaml, ...] = Field(min_length=1)
     saturacion_palabras: int = Field(default=10, ge=1)
-    multiplicador_titulo: int = Field(default=2, ge=1)
+    multiplicador_titulo: int = Field(default=2, ge=1, le=MULTIPLICADOR_TITULO_MAXIMO)
     palabras_excluidas: tuple[str, ...] = ()
     montos: dict[str, tuple[int, int]] = Field(default_factory=dict)
     tipos_permitidos: tuple[str, ...] = ("L1", "LE", "freelance")

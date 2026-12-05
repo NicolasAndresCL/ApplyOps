@@ -87,6 +87,7 @@ def test_las_monedas_se_normalizan_a_mayusculas(tmp_path: Path) -> None:
         ("montos:\n  CLP: [100, 10]", "Rango de montos inválido"),
         ("saturacion_palabras: 0", "saturacion_palabras"),
         ("multiplicador_titulo: 0", "multiplicador_titulo"),
+        ("multiplicador_titulo: 1000000", "multiplicador_titulo"),
         ("dias_minimos_preparacion: -1", "dias_minimos_preparacion"),
         ("clave_mal_tipeada: 1", "clave_mal_tipeada"),
         ("pesos: { palabras: -10, monto: 60, plazo: 30, region: 20 }", "palabras"),

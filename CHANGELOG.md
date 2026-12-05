@@ -26,7 +26,9 @@ Todos los cambios relevantes de ApplyOps. Formato
   descripción (×2 por defecto, configurable en `perfil/oportunidades.yaml`). Antes contaba igual, y el encargo que
   listaba más tecnologías en la descripción ganaba aunque no fuera de lo que se busca: con criterios reales, un .NET
   + React le ganaba a «AI Automation Engineer». Cada palabra cuenta una vez y el desglose dice dónde apareció
-  («En el título (×2): … · En la descripción: …»). Los puntajes guardados se recalculan en la próxima recolección.
+  («En el título (×2): … · En la descripción: …»), con tope ×10. El puntaje nuevo se aplica a cada oportunidad
+  cuando una recolección la vuelve a traer; las que una recolección parcial no trae conservan el anterior hasta
+  entonces.
 
 ### Corregido
 
