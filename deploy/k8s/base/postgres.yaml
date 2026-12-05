@@ -1,0 +1,120 @@
+# PostgreSQL 16 como StatefulSet de UNA réplica con su PVC (volumeClaimTemplates).
+# Headless (clusterIP: None): el DNS «postgres» resuelve directo al pod, que es lo que
+# necesita un StatefulSet (identidad estable postgres-0).
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  labels:
+    app.kubernetes.io/name: postgres
+    app.kubernetes.io/component: database
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  labels:
+    app.kubernetes.io/name: postgres
+    app.kubernetes.io/component: database
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: postgres
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: postgres
+        app.kubernetes.io/component: database
+    spec:
+      serviceAccountName: applyops
+      automountServiceAccountToken: false
+      # Sin variables inyectadas por Service (POSTGRES_PORT=tcp://… pisaría configuración).
+      enableServiceLinks: false
+      # Tiempo para el apagado «smart/fast» de PostgreSQL (checkpoint) antes del SIGKILL.
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70      # uid de «postgres» en la imagen alpine
+        runAsGroup: 70
+        fsGroup: 70        # el volumen se monta con este grupo: el usuario no-root puede escribir
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          image: postgres:16.11-alpine
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: applyops
+            - name: POSTGRES_DB
+              value: applyops
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: applyops-secretos
+                  key: POSTGRES_PASSWORD
+            # Subcarpeta del volumen: la raíz de un PVC trae «lost+found» y initdb se niega
+            # a inicializar en un directorio no vacío.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "applyops", "-d", "applyops"]
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 6
+          # Liveness solo comprueba que el proceso acepta conexiones; no depende de nada externo.
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "applyops", "-d", "applyops"]
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: datos
+              mountPath: /var/lib/postgresql/data
+            # Con la raíz de solo lectura PostgreSQL necesita escribir su socket y temporales.
+            - name: run
+              mountPath: /var/run/postgresql
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: run
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata:
+        name: datos
+        labels:
+          app.kubernetes.io/name: postgres
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 5Gi

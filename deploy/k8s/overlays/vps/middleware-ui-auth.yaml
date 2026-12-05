@@ -1,0 +1,19 @@
+# Autenticación delante de la UI (hallazgo del PR #20). La UI llama a la API con el token desde el
+# servidor: sin esto, cualquiera con el dominio vería el CV y las postulaciones y podría generar
+# documentos (que cuestan dinero con la key de Claude). La API tiene su propio token; la UI, este.
+#
+# El Secret `applyops-ui-auth` NO lo genera Kustomize: se crea a mano con una línea htpasswd
+# (bcrypt) en la clave `users`. Ver «Desplegar en el VPS», paso 5b, en deploy/k8s/README.md.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: ui-auth
+  labels:
+    app.kubernetes.io/name: ui
+    app.kubernetes.io/component: frontend
+spec:
+  basicAuth:
+    secret: applyops-ui-auth
+    realm: ApplyOps
+    # No reenviar la cabecera Authorization a la UI: no la necesita.
+    removeHeader: true

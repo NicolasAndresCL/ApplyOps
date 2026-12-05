@@ -1,0 +1,22 @@
+# Ingress de la UI para Traefik (el que trae k3s). Sin `host` acepta cualquier nombre (local);
+# el overlay vps lo parcha con host y TLS. La API NO se publica aquí: solo la ve la UI
+# (el overlay vps añade un Ingress aparte para ella, protegido con token).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ui
+  labels:
+    app.kubernetes.io/name: ui
+    app.kubernetes.io/component: frontend
+spec:
+  ingressClassName: traefik
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ui
+                port:
+                  name: http

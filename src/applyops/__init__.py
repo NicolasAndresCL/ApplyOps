@@ -11,9 +11,9 @@ oportunidades y de ofertas; desde la 0.12.0, lo necesario para exponer la API
 contacta a nadie: el clic final siempre lo da una persona.
 
 `__version__` es una de las fuentes de la versión; `tests/test_version.py`
-verifica que coincida con pyproject, README y CHANGELOG.
+verifica que coincida con pyproject, README, CHANGELOG y la imagen de Kubernetes.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-04
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
 
-__version__ = "0.12.0"
+__version__ = "0.13.0"

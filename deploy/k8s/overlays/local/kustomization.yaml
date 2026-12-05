@@ -1,0 +1,18 @@
+# Overlay LOCAL: para probar en k3s dentro de Docker (scripts/k8s_probar.sh). Imagen importada a mano
+# (no hay registro), sin TLS, sin perfil real (la app usa los *.example.yaml de la imagen).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Imprescindible: el Secret lo genera ESTE overlay y, sin `namespace` aquí, nace sin namespace
+# (la base no lo cubre) y kustomize no lo reconoce como el Secret que referencian los pods
+# (no reescribe el hash del nombre). Se vio como CreateContainerConfigError.
+namespace: applyops
+
+resources:
+  - ../../base
+
+# `secretos.env` NO se versiona (ver secretos.env.example). El script lo genera con valores
+# aleatorios si falta. Con envs, cada línea CLAVE=valor pasa a ser una clave del Secret.
+secretGenerator:
+  - name: applyops-secretos
+    envs: [secretos.env]

@@ -39,3 +39,14 @@ Thumbs.db
 assets/temas/
 perfil/catalogo_servicios.yaml
 perfil/empresas_objetivo.yaml
+
+# Infraestructura (0.13.0): estado y variables de Terraform, secretos de Kubernetes y del Jenkins local.
+# El lock de Terraform (.terraform.lock.hcl) SÍ se versiona.
+infra/terraform/**/.terraform/
+infra/terraform/**/*.tfstate
+infra/terraform/**/*.tfstate.*
+infra/terraform/**/tfplan
+infra/terraform/**/*.tfvars
+deploy/k8s/overlays/*/secretos.env
+deploy/k8s/.render-*
+deploy/k8s/.users-*

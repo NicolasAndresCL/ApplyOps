@@ -1,0 +1,146 @@
+# API (FastAPI/uvicorn). UNA réplica y estrategia Recreate, a propósito:
+#  - El entrypoint corre `alembic upgrade head` al arrancar. Con RollingUpdate habría dos pods a la
+#    vez (el nuevo migrando mientras el viejo sirve el esquema anterior) y dos corriendo migraciones.
+#  - CLAUDE.md/ADR: varias réplicas aún NO son seguras (candados anti-concurrencia de los
+#    recolectores y el caché de Remotive viven en memoria; el upsert no está pensado para
+#    escritores simultáneos). Subir `replicas` exige antes mover candados y migraciones (Job).
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  labels:
+    app.kubernetes.io/name: api
+    app.kubernetes.io/component: backend
+spec:
+  selector:
+    app.kubernetes.io/name: api
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  labels:
+    app.kubernetes.io/name: api
+    app.kubernetes.io/component: backend
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: api
+        app.kubernetes.io/component: backend
+    spec:
+      serviceAccountName: applyops
+      automountServiceAccountToken: false
+      # Un Service llamado «api» inyectaría API_PORT=tcp://… y similares: fuera.
+      enableServiceLinks: false
+      # compose: stop_grace_period 75s = 30 s de uvicorn (--timeout-graceful-shutdown) + 30 s de
+      # drenaje de recolecciones (APAGADO_DRENAJE_SEGUNDOS), en paralelo, más margen.
+      terminationGracePeriodSeconds: 75
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999     # uid del usuario «app» de la imagen (groupadd/useradd --system)
+        runAsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      # Espera a PostgreSQL ANTES de arrancar la API (el entrypoint migra al inicio y, sin base, moriría
+      # y se reiniciaría en bucle: medido, 4 reinicios mientras k3s bajaba la imagen de postgres).
+      # Equivale al `depends_on: service_healthy` de compose. Usa la imagen de postgres (trae pg_isready).
+      initContainers:
+        - name: esperar-bd
+          image: postgres:16.11-alpine
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - until pg_isready -h postgres -U applyops -d applyops; do echo "esperando a postgres..."; sleep 2; done
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      containers:
+        - name: api
+          image: applyops   # el tag lo fija `images:` en kustomization.yaml
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: applyops-api-config
+          env:
+            # Debe ir ANTES de DATABASE_URL: $(VAR) solo expande variables definidas más arriba.
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: applyops-secretos
+                  key: POSTGRES_PASSWORD
+            - name: DATABASE_URL
+              value: postgresql+psycopg://applyops:$(POSTGRES_PASSWORD)@postgres:5432/applyops
+            - name: API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: applyops-secretos
+                  key: API_TOKEN
+            - name: ANTHROPIC_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: applyops-secretos
+                  key: ANTHROPIC_API_KEY
+            - name: MERCADOPUBLICO_TICKET
+              valueFrom:
+                secretKeyRef:
+                  name: applyops-secretos
+                  key: MERCADOPUBLICO_TICKET
+          # startup: da hasta 60 s (30 × 2 s) para `alembic upgrade head`; mientras tanto liveness y
+          # readiness no corren, así que una migración lenta no provoca CrashLoopBackOff.
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 2
+            failureThreshold: 30
+          # liveness = «el proceso responde». NO toca la base: si PostgreSQL cae no queremos
+          # reiniciar la API en bucle, solo sacarla del Service (readiness).
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          # readiness = «puedo atender»: /ready consulta la BD.
+          readinessProbe:
+            httpGet: { path: /ready, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 4
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

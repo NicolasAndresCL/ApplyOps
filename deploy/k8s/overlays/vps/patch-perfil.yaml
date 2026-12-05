@@ -1,0 +1,21 @@
+# Monta el perfil real (datos personales, NO versionados) en la API. El Secret se crea aparte:
+#   kubectl -n applyops create secret generic applyops-perfil --from-file=perfil/
+# Se monta la carpeta ENTERA (incluye los *.example.yaml), así la regla «si falta el real se usa el
+# ejemplo» sigue funcionando para los archivos que no tengas.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  template:
+    spec:
+      containers:
+        - name: api
+          volumeMounts:
+            - name: perfil
+              mountPath: /app/perfil-privado
+              readOnly: true
+      volumes:
+        - name: perfil
+          secret:
+            secretName: applyops-perfil
