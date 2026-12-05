@@ -431,7 +431,9 @@ corrida con **0 nuevas** (idempotente).
 - **Solo fuentes con API o feed público.** Los portales sin API se cargarán a mano (hito 2) y se
   puntúan igual.
 - **Scoring determinista y explicable, sin LLM** ([ADR 0002](docs/adr/0002-scoring-explicable.md)):
-  reproducible, gratis de recalcular y con el porqué de cada punto. El LLM queda para redactar.
+  reproducible, gratis de recalcular y con el porqué de cada punto. El LLM queda para redactar. Por eso
+  se recalcula sin miedo: al arrancar la API y al final de cada recolección, lo guardado se re-puntúa con el
+  `busqueda.yaml` vigente (solo se escribe lo que cambió), y la bandeja nunca mezcla dos perfiles.
 - **Lo desconocido no es cero.** Penalizar a cero el sueldo no publicado hundiría a más de la mitad de
   las ofertas por falta de dato, no por ser malas.
 - **Contract tests con respuestas reales.** Capturar el payload real destapó que Get on Board pone

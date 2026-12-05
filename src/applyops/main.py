@@ -36,7 +36,11 @@ HTTP ni el motor (revisión Sourcery, PR #16). Con token, el OpenAPI declara el 
 
 Desde la 0.14.0, al arrancar re-puntúa las oportunidades vigentes con los criterios recién leídos
 (`_repuntuar_al_arrancar`: tarea aparte con reintentos espaciados, cancelada al apagar); un fallo
-se avisa y no impide arrancar.
+se avisa y no impide arrancar. Desde la 0.15.0 hace lo mismo con las ofertas (perfil de
+`busqueda.yaml`). Una tarea por recolector (`_arrancar_recolector`): primero re-puntúa y recién
+después arranca su recolección periódica, para que el primer ciclo no se omita por encontrar el
+candado tomado; si una recolección manual lo tiene, espera a que lo suelte y reintenta (revisión
+Sourcery, PR #27).
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
@@ -117,7 +121,10 @@ from applyops.application.servicios.oportunidades_externas import (
     LlevarAlEmbudo,
     RecolectarOportunidades,
 )
-from applyops.domain.errores import RecoleccionOportunidadesEnCursoError
+from applyops.domain.errores import (
+    RecoleccionEnCursoError,
+    RecoleccionOportunidadesEnCursoError,
+)
 from applyops.domain.puertos import FuenteOfertas
 from applyops.domain.servicios.puertos import FuenteOportunidades
 from applyops.infra.db import crear_motor, crear_sesiones
@@ -166,31 +173,67 @@ def _ahora() -> datetime:
     return datetime.now(UTC)
 
 
-async def _repuntuar_al_arrancar(
-    recolector: RecolectarOportunidades, esperas_s: Sequence[float]
-) -> None:
-    """Re-puntúa lo guardado con los criterios recién leídos, reintentando si la base no responde.
+class _Repuntuable(Protocol):
+    def repuntuar(self) -> int: ...
 
-    Corre como tarea aparte: no demora el arranque y se cancela al apagar como las programadas.
-    Si hay una recolección en curso, se deja: ella re-puntúa al terminar.
+    def esperar_libre(self, timeout_s: float) -> bool: ...
+
+
+# Cada cuánto vuelve a mirar el candado mientras una recolección lo tiene: acota lo que tarda en
+# notar la cancelación al apagar (el hilo de `esperar_libre` no se puede interrumpir).
+ESPERA_CANDADO_S = 5.0
+
+
+async def _repuntuar_al_arrancar(
+    recolector: _Repuntuable, esperas_s: Sequence[float], nombre: str
+) -> None:
+    """Re-puntúa lo guardado con el perfil o los criterios recién leídos, con reintentos.
+
+    Si hay una recolección en curso (una manual pedida apenas arrancó), espera a que suelte el
+    candado y vuelve a intentar sin gastar un reintento: esa recolección re-puntúa al terminar, pero
+    si falla antes, nadie más lo haría hasta el próximo ciclo. `nombre` (ofertas u oportunidades)
+    va en los logs.
     """
     for intento, espera in enumerate(esperas_s, start=1):
         await asyncio.sleep(espera)
-        try:
-            await asyncio.to_thread(recolector.repuntuar)
-            return
-        except RecoleccionOportunidadesEnCursoError:
-            return
-        except Exception:
-            logger.warning(
-                "No se pudieron re-puntuar las oportunidades al arrancar",
-                extra={"intento": intento, "de": len(esperas_s)},
-                exc_info=True,
-            )
+        while True:
+            try:
+                await asyncio.to_thread(recolector.repuntuar)
+                return
+            except RecoleccionEnCursoError, RecoleccionOportunidadesEnCursoError:
+                while not await asyncio.to_thread(recolector.esperar_libre, ESPERA_CANDADO_S):
+                    pass
+            except Exception:
+                logger.warning(
+                    "No se pudo re-puntuar al arrancar",
+                    extra={"recolector": nombre, "intento": intento, "de": len(esperas_s)},
+                    exc_info=True,
+                )
+                break
     logger.error(
         "Re-puntuar al arrancar se rindió: se reintentará en la próxima recolección",
-        extra={"intentos": len(esperas_s)},
+        extra={"recolector": nombre, "intentos": len(esperas_s)},
     )
+
+
+class _RecolectorProgramable(_Repuntuable, Protocol):
+    def ejecutar(self) -> object: ...
+
+
+async def _arrancar_recolector(
+    recolector: _RecolectorProgramable, horas: float, nombre: str, opciones: OpcionesApi
+) -> None:
+    """Re-puntúa lo guardado y, si hay intervalo, recién entonces arranca la recolección periódica.
+
+    En la misma tarea y en ese orden: si corrieran a la vez, el primer ciclo programado podía
+    encontrar el candado tomado por el re-puntaje, omitirse y dejar la bandeja sin recolectar
+    hasta el intervalo siguiente (horas).
+    """
+    await _repuntuar_al_arrancar(recolector, opciones.esperas_repuntuar_s, nombre)
+    if horas > 0:
+        await recolectar_periodicamente(
+            recolector, horas * SEGUNDOS_POR_HORA, nombre=nombre, drenaje_s=opciones.drenaje_s
+        )
 
 
 def _armar_fuentes_ofertas(
@@ -373,25 +416,14 @@ def crear_app(contenedor: Contenedor | None = None, opciones: OpcionesApi | None
         # Los criterios se leen al arrancar: re-puntuar deja la bandeja ordenada sin esperar a una
         # recolección (que puede ser solo manual). En segundo plano y con reintentos: si la base aún
         # no responde, la API arranca igual (`/ready` dirá lo de la base) y lo vuelve a intentar.
-        tareas: list[asyncio.Task[None]] = [
-            asyncio.create_task(
-                _repuntuar_al_arrancar(
-                    contenedor.recolectar_oportunidades, opciones.esperas_repuntuar_s
+        tareas: list[asyncio.Task[None]] = []
+        for recolector, horas, nombre in programadas:
+            tareas.append(
+                asyncio.create_task(
+                    _arrancar_recolector(recolector, horas, nombre, opciones), name=nombre
                 )
             )
-        ]
-        for recolector, horas, nombre in programadas:
             if horas > 0:
-                tareas.append(
-                    asyncio.create_task(
-                        recolectar_periodicamente(
-                            recolector,
-                            horas * SEGUNDOS_POR_HORA,
-                            nombre=nombre,
-                            drenaje_s=opciones.drenaje_s,
-                        )
-                    )
-                )
                 logger.info(
                     "Recolección programada", extra={"recolector": nombre, "cada_horas": horas}
                 )

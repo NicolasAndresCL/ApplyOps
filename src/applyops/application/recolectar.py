@@ -27,6 +27,14 @@ una consulta responde cierra el circuito. Vencido el enfriamiento la fuente vuel
 Desde la 0.12.0 `esperar_libre()` deja que el apagado espere a un ciclo en curso (también
 uno manual) antes de cerrar los recursos.
 
+Re-puntuar (0.15.0): el perfil se lee al arrancar, así que al cambiar `busqueda.yaml` lo guardado
+quedaba con puntajes del perfil anterior hasta que su fuente lo volviera a traer; una fuente caída o
+parcial dejaba la bandeja mezclando dos perfiles (Sourcery, revisión del PR #8). Ahora `repuntuar()`
+(lo llama el arranque de la API) y el final de cada ciclo recalculan TODAS las vigentes —sin tope,
+descartadas incluidas— y escriben solo las que cambiaron (`RepoOfertas.actualizar_puntajes`). Al
+final del ciclo se saltan las que el ciclo acaba de puntuar, y un fallo ahí no convierte en fallida
+una recolección ya guardada. Mismo diseño que las oportunidades en la 0.14.0.
+
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
 
@@ -41,8 +49,8 @@ from datetime import datetime, timedelta
 from applyops.domain.errores import FuenteNoDisponibleError, RecoleccionEnCursoError
 from applyops.domain.oferta import Oferta
 from applyops.domain.perfil import PerfilBusqueda
-from applyops.domain.puertos import FuenteOfertas, RepoOfertas
-from applyops.domain.scoring import OfertaPuntuada, puntuar
+from applyops.domain.puertos import FiltroOfertas, FuenteOfertas, RepoOfertas
+from applyops.domain.scoring import OfertaPuntuada, Puntaje, puntuar
 
 logger = logging.getLogger(__name__)
 
@@ -137,6 +145,8 @@ class RecolectarOfertas:
         self._circuitos: dict[str, _Circuito] = {f.nombre: _Circuito() for f in self._fuentes}
         # Lo último de cada fuente, en memoria: se pierde al reiniciar (es solo informativo).
         self._ultimos: dict[str, tuple[ResultadoFuente, datetime]] = {}
+        # Claves que puntuó el ciclo en curso: re-puntuarlas al final sería trabajo repetido.
+        self._traidas_en_el_ciclo: set[str] = set()
 
     def esperar_libre(self, timeout_s: float) -> bool:
         """Espera hasta `timeout_s` a que no haya un ciclo corriendo (manual o programado).
@@ -154,7 +164,9 @@ class RecolectarOfertas:
             raise RecoleccionEnCursoError
         try:
             inicio = self._reloj()
+            self._traidas_en_el_ciclo = set()
             resultados = tuple(self._recolectar_fuente(f) for f in self._fuentes)
+            self._repuntuar_sin_tumbar_el_ciclo()
             resumen = ResumenRecoleccion(inicio=inicio, fin=self._reloj(), resultados=resultados)
             for r in resultados:
                 self._ultimos[r.fuente] = (r, resumen.fin)
@@ -169,6 +181,47 @@ class RecolectarOfertas:
             },
         )
         return resumen
+
+    def repuntuar(self) -> int:
+        """Vuelve a puntuar todas las vigentes con el perfil actual. Devuelve cuántas cambiaron.
+
+        La llama el arranque de la API: cambiar `busqueda.yaml` y reiniciar re-ordena la bandeja sin
+        esperar a una recolección. Lanza `RecoleccionEnCursoError` si hay un ciclo corriendo (ese
+        ciclo re-puntúa al terminar).
+        """
+        if not self._candado.acquire(blocking=False):
+            raise RecoleccionEnCursoError
+        try:
+            repuntuadas = self._repuntuar_vigentes(excepto=frozenset())
+        finally:
+            self._candado.release()
+        logger.info("Ofertas re-puntuadas", extra={"repuntuadas": repuntuadas})
+        return repuntuadas
+
+    def _repuntuar_sin_tumbar_el_ciclo(self) -> int | None:
+        """Re-puntúa al final del ciclo. Si falla, lo que guardó cada fuente sigue valiendo."""
+        try:
+            return self._repuntuar_vigentes(excepto=self._traidas_en_el_ciclo)
+        except Exception:
+            logger.warning("No se pudo re-puntuar al final de la recolección", exc_info=True)
+            return None
+
+    def _repuntuar_vigentes(self, excepto: frozenset[str] | set[str]) -> int:
+        """Re-puntúa las vigentes (descartadas incluidas) que no están en `excepto`.
+
+        Solo escribe las que cambiaron: con el mismo perfil, un ciclo no escribe nada.
+        """
+        # Sin tope: con uno, ordenado por puntaje, las de abajo no se re-puntuarían nunca.
+        vigentes = self._repo.listar(FiltroOfertas(incluir_descartadas=True, limite=None))
+        cambiados: dict[str, Puntaje] = {}
+        for guardada in vigentes:
+            clave = guardada.oferta.clave
+            if clave in excepto:
+                continue
+            nuevo = puntuar(guardada.oferta, self._perfil)
+            if nuevo != guardada.puntaje:
+                cambiados[clave] = nuevo
+        return self._repo.actualizar_puntajes(cambiados) if cambiados else 0
 
     def estado_fuentes(self) -> list[EstadoFuente]:
         """Cada fuente (primero las habilitadas) con su último ciclo y el estado de su circuito."""
@@ -213,6 +266,7 @@ class RecolectarOfertas:
         ahora = self._reloj()
         puntuadas = [OfertaPuntuada(o, puntuar(o, self._perfil), ahora) for o in ofertas]
         nuevas = self._repo.guardar(puntuadas)
+        self._traidas_en_el_ciclo.update(o.clave for o in ofertas)
         vencidas = 0
         if not errores and completa:
             vencidas = self._repo.marcar_vencidas(fuente.nombre, [o.clave for o in ofertas], ahora)

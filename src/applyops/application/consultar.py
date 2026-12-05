@@ -38,7 +38,10 @@ class ConsultarOfertas:
 
     def listar(self, filtro: FiltroOfertas) -> list[OfertaAgrupada]:
         """Bandeja agrupada: un representante por vacante, de mayor a menor puntaje."""
-        ampliado = replace(filtro, limite=max(filtro.limite, TOPE_ANTES_DE_AGRUPAR))
+        limite = filtro.limite
+        ampliado = replace(
+            filtro, limite=None if limite is None else max(limite, TOPE_ANTES_DE_AGRUPAR)
+        )
         ahora = self._reloj()
         candidatas = self._repo.listar(ampliado)
         if not filtro.incluir_vencidas:
