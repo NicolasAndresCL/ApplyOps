@@ -2,9 +2,10 @@
 
 Cubre la idempotencia, que releer no pisa la primera vez vista ni el vínculo con el embudo, el
 vencimiento por fuente, el orden y los filtros de la bandeja, las fechas con zona y el recorte de
-textos largos. La 0008 se compara contra los modelos en `test_repo_sqlalchemy.py`.
+textos largos. La 0008 se compara contra los modelos en `test_repo_sqlalchemy.py`. Desde el
+2026-12-05 también el desempate por fecha de publicación cuando no hay cierre.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ from applyops.domain.servicios.oportunidades_externas import (
     puntuar_oportunidad,
 )
 from applyops.domain.servicios.puertos import FiltroOportunidades
-from tests.fakes import AHORA, un_criterios, una_externa
+from tests.fakes import AHORA, RepoOportunidadesEnMemoria, un_criterios, una_externa
 
 pytestmark = pytest.mark.integracion
 
@@ -143,6 +144,45 @@ def test_listar_ordena_filtra_y_limita(repo: RepoOportunidadesExternasSqlAlchemy
     assert len(ids(limite=2)) == 2
     assert ids(min_puntaje=101) == []
     assert ids(fuente="getonboard_freelance") == []
+
+
+def test_a_igual_puntaje_y_sin_cierre_gana_la_publicada_mas_reciente(
+    repo: RepoOportunidadesExternasSqlAlchemy,
+) -> None:
+    # Los encargos freelance no traen cierre: sin este desempate salían por clave (azar).
+    vieja = una_externa(id_externo="a", cierra_en=None, publicada_en=AHORA - timedelta(days=9))
+    nueva = una_externa(id_externo="b", cierra_en=None, publicada_en=AHORA - timedelta(days=1))
+    sin_fecha = una_externa(id_externo="c", cierra_en=None, publicada_en=None)
+    repo.guardar([_puntuada(x) for x in (sin_fecha, vieja, nueva)])
+
+    listadas = repo.listar(FiltroOportunidades())
+
+    assert len({x.puntaje.total for x in listadas}) == 1, "el test supone el mismo puntaje"
+    assert [x.oportunidad.id_externo for x in listadas] == ["b", "a", "c"]
+
+
+def test_el_doble_en_memoria_ordena_igual_que_el_repo_sql(
+    repo: RepoOportunidadesExternasSqlAlchemy,
+) -> None:
+    # Los tests unitarios usan el doble: si ordenara distinto, no verían una regresión del orden.
+    escenario = [
+        una_externa(id_externo="a", cierra_en=None, publicada_en=AHORA - timedelta(days=9)),
+        una_externa(id_externo="b", cierra_en=None, publicada_en=AHORA - timedelta(days=1)),
+        una_externa(id_externo="c", cierra_en=None, publicada_en=None),
+        una_externa(id_externo="d", cierra_en=AHORA + timedelta(days=20)),
+        una_externa(id_externo="e", cierra_en=AHORA + timedelta(days=8)),
+        una_externa(id_externo="f", titulo="Obras de software"),
+    ]
+    doble = RepoOportunidadesEnMemoria()
+    for destino in (repo, doble):
+        destino.guardar([_puntuada(x) for x in escenario])
+
+    def orden(r: RepoOportunidadesExternasSqlAlchemy | RepoOportunidadesEnMemoria) -> list[str]:
+        filtro = FiltroOportunidades(incluir_descartadas=True)
+        return [x.oportunidad.id_externo for x in r.listar(filtro)]
+
+    assert orden(doble) == orden(repo)
+    assert orden(repo)[:5] == ["e", "d", "b", "a", "c"]
 
 
 def test_listar_incluye_vencidas_solo_si_se_piden(
