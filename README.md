@@ -162,7 +162,8 @@ Abre <http://127.0.0.1:8080> y pulsa **Recolectar ahora**. El contenedor de la A
 **la borra**.
 
 **Respaldos**: `docker compose --profile respaldo run --rm respaldo` deja un `pg_dump` verificado, con su `.sha256`,
-en `respaldos/` (gitignored: trae datos personales) y conserva los 14 más nuevos. Cómo programarlo, restaurar y
+en `respaldos/` (gitignored, permisos 600: trae datos personales) y conserva los 14 más nuevos. Restaurar deja la base
+idéntica al respaldo y guarda la anterior como `applyops_antes_<fecha>` hasta que la borres. Cómo programarlo, restaurar y
 hacer el simulacro mensual: [docs/runbooks/respaldos.md](docs/runbooks/respaldos.md).
 
 ## Desplegar en Kubernetes, Terraform y Jenkins

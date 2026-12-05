@@ -23,6 +23,7 @@ perfil/oportunidades.yaml
 salida/
 # Respaldos de la base (deploy/respaldos): datos personales
 /respaldos/
+/respaldos-metricas/
 *.dump
 
 # Documentación personal (no versionada, regla global)

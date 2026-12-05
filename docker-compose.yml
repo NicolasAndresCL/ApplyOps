@@ -113,13 +113,16 @@ services:
       PGDATABASE: applyops
       RESPALDOS_DIR: /respaldos
       RESPALDOS_CONSERVAR: ${RESPALDOS_CONSERVAR:-14}
-      # Opcional: archivo .prom para el textfile collector de node_exporter (alerta de respaldo viejo).
-      RESPALDOS_METRICAS: ${RESPALDOS_METRICAS:-}
+      # Métrica para el textfile collector de node_exporter (alerta de respaldo viejo). Va en una carpeta
+      # APARTE de los respaldos: node_exporter la lee sin tener acceso a los datos personales.
+      RESPALDOS_METRICAS: /metricas/applyops.prom
     volumes:
       - ./deploy/respaldos:/scripts:ro
       # Los respaldos traen datos personales: carpeta gitignored y fuera de la imagen. En el VPS, idealmente
       # en otro disco o sincronizada fuera del servidor (un respaldo en el mismo disco no sobrevive al disco).
       - ${RESPALDOS_DIR_HOST:-./respaldos}:/respaldos
+      # En el VPS: la carpeta de `--collector.textfile.directory` de node_exporter.
+      - ${RESPALDOS_METRICAS_DIR_HOST:-./respaldos-metricas}:/metricas
     depends_on:
       db:
         condition: service_healthy

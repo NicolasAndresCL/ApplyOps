@@ -58,7 +58,7 @@ de la API: tras un reinicio, las fuentes figuran sin ciclo hasta que corren de n
 | `ApplyOpsFuenteDatoViejo` | Una fuente habilitada lleva más de 24 h sin un ciclo (SLO de arriba). | ¿Corre la recolección programada? Ver el log `Recolección terminada`. |
 | `ApplyOpsFuenteNuncaCorrio` | Una fuente habilitada no ha corrido ni una vez en 25 h desde que arrancó la API. | Casi siempre `RECOLECCION_INTERVALO_HORAS=0` (o el de oportunidades): sin intervalo, nada corre solo. |
 | `ApplyOpsFuenteConError` | El último ciclo de la fuente terminó con error (o parcial) durante 12 h seguidas. | Seguir «Cómo diagnosticar» de arriba con el `motivo` del log. |
-| `ApplyOpsCircuitoAbierto` | El circuit breaker de la fuente sigue abierto tras 2 h: la app se la salta. | La fuente está caída o cambió su API; probarla a mano (paso 2). |
+| `ApplyOpsCircuitoAbierto` | El circuit breaker se abrió (3 ciclos seguidos sin respuesta) y sigue abierto 10 min: la app se la salta 30 min. | La fuente está caída o cambió su API; probarla a mano (paso 2). |
 
 Ver el estado tal como lo ve la app (necesita el token si la API lo exige):
 

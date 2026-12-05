@@ -8,7 +8,10 @@
 #   RESPALDOS_DIR        carpeta de destino (obligatoria; fuera del volumen de la base)
 #   RESPALDOS_CONSERVAR  cuántos respaldos dejar (defecto 14: dos semanas con uno diario)
 #   RESPALDOS_METRICAS   opcional: archivo .prom para el textfile collector de node_exporter, con la hora
-#                        del último respaldo correcto (la alerta ApplyOpsRespaldoViejo lo lee)
+#                        del último respaldo correcto (la alerta ApplyOpsRespaldoViejo lo lee). En
+#                        Compose es /metricas/applyops.prom, montado desde RESPALDOS_METRICAS_DIR_HOST
+#
+# Los archivos salen con permisos 600 (umask 077) y nombre `applyops-<fecha UTC>-<aleatorio>.dump`.
 #
 # Garantías: un respaldo a medias nunca queda con el nombre final (se escribe a `.parcial` y se
 # renombra), solo se renombra si `pg_restore --list` lo puede leer, y la rotación corre DESPUÉS de
@@ -17,19 +20,26 @@
 #
 # Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 set -eu
+# Los respaldos traen datos personales: solo el dueño los lee (revisión Sourcery, PR #29).
+umask 077
 
 : "${RESPALDOS_DIR:?definir RESPALDOS_DIR (carpeta de destino)}"
 : "${PGDATABASE:?definir PGDATABASE}"
 CONSERVAR="${RESPALDOS_CONSERVAR:-14}"
+# `0*` también rechaza `00`, que la aritmética del shell lee como cero (y borraría todo).
 case "$CONSERVAR" in
-  '' | *[!0-9]* | 0) echo "RESPALDOS_CONSERVAR debe ser un entero ≥ 1 (vino «$CONSERVAR»)" >&2; exit 2 ;;
+  '' | *[!0-9]* | 0*) echo "RESPALDOS_CONSERVAR debe ser un entero ≥ 1 (vino «$CONSERVAR»)" >&2; exit 2 ;;
 esac
 
 mkdir -p "$RESPALDOS_DIR"
-nombre="applyops-$(date -u +%Y%m%dT%H%M%SZ).dump"
-destino="$RESPALDOS_DIR/$nombre"
-parcial="$destino.parcial"
+# Sufijo aleatorio de mktemp: dos corridas en el mismo segundo no comparten archivos. El `.parcial`
+# empieza con punto para que la rotación (`applyops-*.dump`) nunca lo cuente.
+marca="$(date -u +%Y%m%dT%H%M%SZ)"
+parcial="$(mktemp "$RESPALDOS_DIR/.applyops-$marca-XXXXXX")"
 trap 'rm -f "$parcial"' EXIT
+sufijo="${parcial##*-}"
+nombre="applyops-$marca-$sufijo.dump"
+destino="$RESPALDOS_DIR/$nombre"
 
 echo "Respaldando «$PGDATABASE» en $destino"
 pg_dump --format=custom --no-owner --no-privileges --file="$parcial"
@@ -60,6 +70,8 @@ if [ -n "${RESPALDOS_METRICAS:-}" ]; then
     echo "# HELP applyops_respaldo_ultimo_bytes Tamaño del último respaldo correcto"
     echo "# TYPE applyops_respaldo_ultimo_bytes gauge"
     echo "applyops_respaldo_ultimo_bytes $bytes"
-  } > "$RESPALDOS_METRICAS.tmp"
-  mv "$RESPALDOS_METRICAS.tmp" "$RESPALDOS_METRICAS"
+  } > "$RESPALDOS_METRICAS.$sufijo.tmp"
+  # node_exporter corre con otro usuario: la métrica (sin datos personales) sí debe poder leerla.
+  chmod 644 "$RESPALDOS_METRICAS.$sufijo.tmp"
+  mv "$RESPALDOS_METRICAS.$sufijo.tmp" "$RESPALDOS_METRICAS"
 fi

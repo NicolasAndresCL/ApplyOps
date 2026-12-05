@@ -75,7 +75,7 @@ groups:
           severidad: aviso
         annotations:
           summary: "La fuente {{ $labels.fuente }} ({{ $labels.tipo }}) no ha corrido desde que arrancó la API"
-          description: "¿RECOLECCION_INTERVALO_HORAS en 0? Sin recolección programada nada corre solo."
+          description: "¿Intervalo en 0? Ofertas: RECOLECCION_INTERVALO_HORAS; oportunidades: RECOLECCION_OPORTUNIDADES_INTERVALO_HORAS. Sin recolección programada nada corre solo."
           runbook_url: "https://github.com/NicolasAndresCL/ApplyOps/blob/main/docs/runbooks/fuente-sin-datos.md"
 
       - alert: ApplyOpsFuenteConError
@@ -90,14 +90,16 @@ groups:
           runbook_url: "https://github.com/NicolasAndresCL/ApplyOps/blob/main/docs/runbooks/fuente-sin-datos.md"
 
       - alert: ApplyOpsCircuitoAbierto
-        # El breaker se reabre solo; si sigue abierto 2 h, la fuente está caída o cambió su API.
+        # Se abre tras 3 ciclos seguidos con todas las consultas caídas y la métrica vuelve a 0 al
+        # terminar el enfriamiento (30 min): un `for` más largo que eso nunca dispararía (revisión
+        # Sourcery, PR #29). 10 min descarta el parpadeo de un scrape y avisa en cada apertura.
         expr: applyops_fuente_circuito_abierto{job="applyops"} == 1
-        for: 2h
+        for: 10m
         labels:
           severidad: aviso
         annotations:
-          summary: "Circuito abierto para {{ $labels.fuente }} hace 2 h"
-          description: "ApplyOps se salta la fuente para no golpearla; revisa si cambió su API."
+          summary: "Circuito abierto para {{ $labels.fuente }}: 3 ciclos seguidos sin respuesta"
+          description: "ApplyOps se salta la fuente 30 min para no golpearla; revisa si está caída o cambió su API."
           runbook_url: "https://github.com/NicolasAndresCL/ApplyOps/blob/main/docs/runbooks/fuente-sin-datos.md"
 
   - name: applyops-respaldos

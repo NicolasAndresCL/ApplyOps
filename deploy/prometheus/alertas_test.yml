@@ -147,7 +147,7 @@ tests:
               fuente: getonboard_freelance
             exp_annotations:
               summary: "La fuente getonboard_freelance (oportunidades) no ha corrido desde que arrancó la API"
-              description: "¿RECOLECCION_INTERVALO_HORAS en 0? Sin recolección programada nada corre solo."
+              description: "¿Intervalo en 0? Ofertas: RECOLECCION_INTERVALO_HORAS; oportunidades: RECOLECCION_OPORTUNIDADES_INTERVALO_HORAS. Sin recolección programada nada corre solo."
               runbook_url: "https://github.com/NicolasAndresCL/ApplyOps/blob/main/docs/runbooks/fuente-sin-datos.md"
 
   - name: Fuente con error sostenido y circuito abierto
@@ -158,9 +158,19 @@ tests:
       # Un error que se recupera a las 6 h no alerta.
       - series: 'applyops_fuente_ultimo_ciclo_con_error{job="applyops", instance="api:8000", tipo="ofertas", fuente="remotive"}'
         values: "1x360 0x440"
+      # Una sana todo el rato: el «exp_alerts» exacto de las 13 h exige que no dispare.
+      - series: 'applyops_fuente_ultimo_ciclo_con_error{job="applyops", instance="api:8000", tipo="ofertas", fuente="getonboard"}'
+        values: "0x800"
+      # El breaker real: abierto 30 min (enfriamiento) y de vuelta a 0. Remotive: un parpadeo de 5 min.
       - series: 'applyops_fuente_circuito_abierto{job="applyops", instance="api:8000", tipo="ofertas", fuente="himalayas"}'
-        values: "1x200"
+        values: "1x30 0x200"
+      - series: 'applyops_fuente_circuito_abierto{job="applyops", instance="api:8000", tipo="ofertas", fuente="remotive"}'
+        values: "1x5 0x200"
     alert_rule_test:
+      # A las 6 h remotive aún falla y himalayas también, pero ninguna lleva 12 h.
+      - eval_time: 6h
+        alertname: ApplyOpsFuenteConError
+        exp_alerts: []
       - eval_time: 13h
         alertname: ApplyOpsFuenteConError
         exp_alerts:
@@ -174,10 +184,10 @@ tests:
               summary: "La fuente himalayas (ofertas) falla hace 12 h"
               description: "Sus ofertas no vencen mientras falle: la bandeja puede mostrar ofertas cerradas."
               runbook_url: "https://github.com/NicolasAndresCL/ApplyOps/blob/main/docs/runbooks/fuente-sin-datos.md"
-      - eval_time: 1h
+      - eval_time: 5m
         alertname: ApplyOpsCircuitoAbierto
         exp_alerts: []
-      - eval_time: 3h
+      - eval_time: 20m
         alertname: ApplyOpsCircuitoAbierto
         exp_alerts:
           - exp_labels:
@@ -187,9 +197,13 @@ tests:
               tipo: ofertas
               fuente: himalayas
             exp_annotations:
-              summary: "Circuito abierto para himalayas hace 2 h"
-              description: "ApplyOps se salta la fuente para no golpearla; revisa si cambió su API."
+              summary: "Circuito abierto para himalayas: 3 ciclos seguidos sin respuesta"
+              description: "ApplyOps se salta la fuente 30 min para no golpearla; revisa si está caída o cambió su API."
               runbook_url: "https://github.com/NicolasAndresCL/ApplyOps/blob/main/docs/runbooks/fuente-sin-datos.md"
+      # Tras el enfriamiento la métrica vuelve a 0 y la alerta se resuelve.
+      - eval_time: 1h
+        alertname: ApplyOpsCircuitoAbierto
+        exp_alerts: []
 
   - name: Respaldo viejo
     interval: 1m
