@@ -128,7 +128,7 @@ Solo la validación estática:
 bash scripts/k8s_probar.sh --solo-validar
 ```
 
-- Espera `Valid: 19, Invalid: 0` (local) y `Valid: 21, Invalid: 0` (vps). `-strict` rechaza campos
+- Espera `Valid: 19, Invalid: 0` (local) y `Valid: 22, Invalid: 0` (vps). `-strict` rechaza campos
   desconocidos, lo que atrapa errores de tipeo en los YAML.
 
 ## Desplegar en el VPS
@@ -136,21 +136,37 @@ bash scripts/k8s_probar.sh --solo-validar
 Prompt `$` en el VPS (k3s ya instalado) salvo donde se indique. Los pasos 1–2 pueden hacerse en tu
 equipo con `kubectl` apuntando al VPS.
 
-**1. Construir y subir la imagen** (en tu equipo, con un tag inmutable):
+**1. La imagen ya está en el registro.** El workflow `Imagen` (`.github/workflows/imagen.yml`) la publica sola al
+empujar el tag `vX.Y.Z`: `ghcr.io/nicolasandrescl/applyops:X.Y.Z`, la misma versión que fija `images:` en la base.
+Sube un único build solo por digest, lo baja, comprueba que la versión dentro coincide con el tag, que no lleva el
+perfil real ni `.env` y que no corre como root, y recién entonces le pone la etiqueta (con procedencia y SBOM). Una
+versión publicada no se reescribe: si la etiqueta ya existe, el workflow falla. **Solo `linux/amd64`**: si el VPS
+fuera ARM (`uname -m` = `aarch64`), hay que agregar `linux/arm64` en `PLATAFORMA` y QEMU al workflow. Para un tag anterior al workflow (en tu equipo,
+Git Bash `$`):
 
 ```bash
-docker build -t ghcr.io/nicolasandrescl/applyops:0.13.0 .
+gh workflow run imagen.yml -f tag=v0.13.0
 ```
 
-- `-t` pone nombre y tag. Salida: `naming to ghcr.io/...:0.13.0`. Debe coincidir con `images:` del overlay.
+- `gh workflow run` dispara un workflow con `workflow_dispatch`; `-f tag=…` le pasa el input. Construye **el commit
+  del tag**, no `main`. Sigue el progreso con `gh run watch`.
 
 ```bash
-docker push ghcr.io/nicolasandrescl/applyops:0.13.0
+docker manifest inspect ghcr.io/nicolasandrescl/applyops:0.13.0 >/dev/null && echo publicada
 ```
 
-- Requiere `docker login ghcr.io`. Si el paquete es privado, el clúster necesita un `imagePullSecret`.
+- `docker manifest inspect` pide al registro la descripción de la imagen sin bajarla. **Esperado:** `publicada`.
+  Si dice `unauthorized` o `manifest unknown` sin haber hecho `docker login`, el paquete quedó **privado**: GHCR
+  hereda los permisos del repo pero no siempre su visibilidad. Hazlo público una vez en GitHub → tu perfil →
+  *Packages* → `applyops` → *Package settings* → *Change visibility* (el código ya es público), o crea un
+  `imagePullSecret` en el clúster si prefieres mantenerlo privado.
+- **No construyas y subas la imagen a mano desde tu equipo**: el workflow garantiza que lo publicado es exactamente
+  el commit del tag y la imagen verificada. (El `.dockerignore` igual deja fuera los YAML de `perfil/`, a cualquier
+  profundidad, salvo los `.example`, y todo `.env`.)
+- En la página del paquete pueden aparecer versiones **sin etiqueta**: son digests subidos que no pasaron las
+  comprobaciones (o de una corrida cortada). Nada las referencia por nombre; se pueden borrar desde *Package settings*.
 
-**2. Completar el overlay** `overlays/vps/`: `newName` de la imagen, los dos hosts
+**2. Completar el overlay** `overlays/vps/`: `newName` de la imagen (ya apunta a GHCR; cámbialo solo si usas otro registro), los dos hosts
 `applyops.COMPLETAR.example` / `api.applyops.COMPLETAR.example` (en `kustomization.yaml` e
 `ingress-api.yaml`) y los nombres de los Secrets TLS.
 

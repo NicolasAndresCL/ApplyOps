@@ -6,6 +6,15 @@ Todos los cambios relevantes de ApplyOps. Formato
 
 ## [Sin publicar]
 
+### Añadido
+
+- Workflow `imagen.yml`: al empujar el tag `vX.Y.Z` publica `ghcr.io/nicolasandrescl/applyops:X.Y.Z` (la versión
+  exacta que despliega el overlay `vps`, sin `latest`, solo `linux/amd64`). Un único build se sube por digest sin
+  etiqueta; ese digest se baja y se verifica (versión del tag, ningún perfil real ni `.env` a ninguna profundidad, no
+  root) y recién entonces recibe la etiqueta: se publica exactamente lo verificado, con procedencia y SBOM. Las
+  etiquetas son inmutables (si `X.Y.Z` ya existe, falla) y con `push` se construye el commit del evento. Con
+  `workflow_dispatch` publica la imagen de un tag anterior (p. ej. `v0.13.0`).
+
 ### Cambiado
 
 - Dependabot ya no propone subir el Python de la imagen Docker de versión menor o mayor (3.14 → 3.15): esa
@@ -13,6 +22,12 @@ Todos los cambios relevantes de ApplyOps. Formato
   #12, que cambiaba solo el Dockerfile y habría dejado producción en una versión que los tests no prueban.
 - El Dockerfile fija el parche de Python (`python:3.14.10-slim`, antes `3.14-slim`): un host con la etiqueta flotante
   en caché la reutilizaba sin bajar los parches de seguridad. Ahora cada parche nuevo llega como PR de Dependabot.
+
+### Corregido
+
+- `.dockerignore`: el perfil real (`busqueda.yaml`, `oportunidades.yaml`, `empresas_objetivo.yaml`) entraba en
+  las imágenes construidas en local, aunque Compose lo monta aparte y la guía de Kubernetes enseñaba a subir esa
+  imagen a un registro. Ahora solo entran los `*.example.yaml` de `perfil/` (también en subcarpetas) y ningún `.env`.
 
 ## [0.13.0] — 2026-12-05
 
