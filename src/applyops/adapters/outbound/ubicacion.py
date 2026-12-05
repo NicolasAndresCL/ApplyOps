@@ -106,9 +106,11 @@ def modalidad_remota(territorios: Iterable[str]) -> tuple[Modalidad, tuple[str, 
     Ver el docstring del módulo para las reglas. Lista vacía = sin restricción.
     """
     limpios = [t.strip() for t in territorios if t and t.strip()]
-    pedazos = [p for t in limpios for p in (t, *_CONJUNCION.split(t))]
-    claves = {_clave(_ZONAS_HORARIAS.sub("", p)) for p in pedazos}
-    if not limpios or claves & (SIN_RESTRICCION | REGIONES_CON_CHILE):
+    enteros = {_clave(_ZONAS_HORARIAS.sub("", t)) for t in limpios}
+    # Los pedazos de «X and Y» solo sirven para hallar una región con Chile: «Remote and Europe»
+    # no es «sin restricción» por contener «Remote» (sigue limitada a Europa).
+    pedazos = {_clave(_ZONAS_HORARIAS.sub("", p)) for t in limpios for p in _CONJUNCION.split(t)}
+    if not limpios or enteros & SIN_RESTRICCION or (enteros | pedazos) & REGIONES_CON_CHILE:
         return Modalidad.REMOTO, ()
     paises = tuple(dict.fromkeys(nombre_pais(t) for t in limpios))
     return Modalidad.REMOTO_LOCAL, paises

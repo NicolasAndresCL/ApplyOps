@@ -122,6 +122,9 @@ def test_rango_mensual_ordena_y_tolera_un_extremo() -> None:
         (["NAMER and LatAm"], Modalidad.REMOTO, ()),
         (["Trinidad and Tobago"], Modalidad.REMOTO_LOCAL, ("Trinidad and Tobago",)),
         (["North America and Europe"], Modalidad.REMOTO_LOCAL, ("North America and Europe",)),
+        # Hallazgo de Sourcery (PR #19): «Remote» dentro de un compuesto no abre la oferta al mundo.
+        (["Remote and Europe"], Modalidad.REMOTO_LOCAL, ("Remote and Europe",)),
+        (["Anywhere & EMEA"], Modalidad.REMOTO_LOCAL, ("Anywhere & EMEA",)),
         (["Canada"], Modalidad.REMOTO_LOCAL, ("Canada",)),
         (["USA", "US", "United States"], Modalidad.REMOTO_LOCAL, ("United States",)),
         (["Europe", "EMEA"], Modalidad.REMOTO_LOCAL, ("Europe", "EMEA")),

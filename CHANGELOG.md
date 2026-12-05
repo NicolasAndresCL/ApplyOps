@@ -16,7 +16,8 @@ Todos los cambios relevantes de ApplyOps. Formato
 - (patch) **«AMER» y regiones compuestas cuentan como remotas para Chile**: «Remote, AMER» (Supabase), «North & South
   America» (Metabase) y «NAMER and LatAm» (ClickHouse) se clasificaban como `remoto_local` fuera de tus países y se
   descartaban. Un territorio con «and» o «&» cuenta si una de sus partes es una región que incluye a Chile; los nombres
-  de país como «Trinidad and Tobago» no se parten.
+  de país como «Trinidad and Tobago» no se parten, y «Remote and Europe» sigue limitada a Europa. Las ofertas ya
+  guardadas se reclasifican en la siguiente recolección de su fuente.
 
 ## [0.12.0] — 2026-12-04
 
