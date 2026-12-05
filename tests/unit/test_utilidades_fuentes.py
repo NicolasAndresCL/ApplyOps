@@ -116,6 +116,12 @@ def test_rango_mensual_ordena_y_tolera_un_extremo() -> None:
         (["LATAM"], Modalidad.REMOTO, ()),
         (["Americas", "Canada"], Modalidad.REMOTO, ()),
         (["South America"], Modalidad.REMOTO, ()),
+        # Supabase, Metabase y ClickHouse en sus tableros (2026-12-05).
+        (["AMER"], Modalidad.REMOTO, ()),
+        (["North & South America"], Modalidad.REMOTO, ()),
+        (["NAMER and LatAm"], Modalidad.REMOTO, ()),
+        (["Trinidad and Tobago"], Modalidad.REMOTO_LOCAL, ("Trinidad and Tobago",)),
+        (["North America and Europe"], Modalidad.REMOTO_LOCAL, ("North America and Europe",)),
         (["Canada"], Modalidad.REMOTO_LOCAL, ("Canada",)),
         (["USA", "US", "United States"], Modalidad.REMOTO_LOCAL, ("United States",)),
         (["Europe", "EMEA"], Modalidad.REMOTO_LOCAL, ("Europe", "EMEA")),

@@ -13,6 +13,10 @@ Todos los cambios relevantes de ApplyOps. Formato
 - (patch) **Licitaciones y encargos con el mismo puntaje salen por fecha**: a igual puntaje y cierre, la bandeja muestra
   primero la publicada más reciente (antes, por clave: casi al azar). Los encargos freelance de Get on Board no traen
   cierre ni monto y empataban mucho: 9 de 32 quedaron en 80 en la primera recolección real.
+- (patch) **«AMER» y regiones compuestas cuentan como remotas para Chile**: «Remote, AMER» (Supabase), «North & South
+  America» (Metabase) y «NAMER and LatAm» (ClickHouse) se clasificaban como `remoto_local` fuera de tus países y se
+  descartaban. Un territorio con «and» o «&» cuenta si una de sus partes es una región que incluye a Chile; los nombres
+  de país como «Trinidad and Tobago» no se parten.
 
 ## [0.12.0] — 2026-12-04
 

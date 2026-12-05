@@ -6,9 +6,12 @@ que entiende el scoring (`Modalidad` y `paises`), con estas reglas:
 
 - **Sin restricción** («Worldwide», «Anywhere», «Remote» a secas, lista vacía) → `REMOTO`, sin
   países.
-- **Una región que incluye a Chile** («LATAM», «Americas», «South America») → `REMOTO`, sin países:
-  no es un país (el scoring compara nombres de país contra `paises_presenciales`) y, para quien
-  vive en Chile, equivale a no tener restricción. Es una decisión de ESTE perfil, documentada acá.
+- **Una región que incluye a Chile** («LATAM», «Americas», «AMER», «South America») → `REMOTO`,
+  sin países: no es un país (el scoring compara nombres de país contra `paises_presenciales`) y,
+  para quien vive en Chile, equivale a no tener restricción. Es una decisión de ESTE perfil,
+  documentada acá. Un territorio compuesto con «and» o «&» («NAMER and LatAm», «North & South
+  America») cuenta si alguna de sus partes es una de esas regiones; el nombre no se parte para
+  nada más («Trinidad and Tobago» sigue siendo un país).
 - **Países o regiones que NO incluyen a Chile** («Canada», «Europe», «EMEA», «North America») →
   `REMOTO_LOCAL` con esos nombres como `paises`. Una región se deja como etiqueta aunque no sea un
   país, a propósito: así el scoring la descarta con un motivo legible («remoto_local en Europe:
@@ -16,7 +19,7 @@ que entiende el scoring (`Modalidad` y `paises`), con estas reglas:
 - Los nombres de país usan el formato en inglés de Get on Board (`Chile`, `United States`); unos
   pocos alias comunes («USA», «US», «UK») se unifican.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
 
 from __future__ import annotations
@@ -35,7 +38,7 @@ SIN_RESTRICCION = frozenset(
 REGIONES_CON_CHILE = frozenset(
     {
         "latam", "latin america", "latinoamerica", "america latina", "americas", "the americas",
-        "south america", "sudamerica", "america del sur",
+        "south america", "sudamerica", "america del sur", "amer",
     }
 )  # fmt: skip
 ALIAS_PAISES = {
@@ -71,6 +74,8 @@ _SEPARADOR_PARTES = re.compile(r"[;|]")
 _SEPARADOR_TERRITORIOS = re.compile(r"[,/()\[\]:]|\s[–—-]\s")
 # «USA timezones», «European timezones»: se quita el sufijo y queda el territorio.
 _ZONAS_HORARIAS = re.compile(r"\s+time\s*zones?\s*$", re.IGNORECASE)
+# «NAMER and LatAm», «North & South America»: solo para buscar una región con Chile adentro.
+_CONJUNCION = re.compile(r"\s+(?:and|&|y)\s+", re.IGNORECASE)
 
 
 def _clave(texto: str) -> str:
@@ -101,7 +106,8 @@ def modalidad_remota(territorios: Iterable[str]) -> tuple[Modalidad, tuple[str, 
     Ver el docstring del módulo para las reglas. Lista vacía = sin restricción.
     """
     limpios = [t.strip() for t in territorios if t and t.strip()]
-    claves = {_clave(_ZONAS_HORARIAS.sub("", t)) for t in limpios}
+    pedazos = [p for t in limpios for p in (t, *_CONJUNCION.split(t))]
+    claves = {_clave(_ZONAS_HORARIAS.sub("", p)) for p in pedazos}
     if not limpios or claves & (SIN_RESTRICCION | REGIONES_CON_CHILE):
         return Modalidad.REMOTO, ()
     paises = tuple(dict.fromkeys(nombre_pais(t) for t in limpios))
