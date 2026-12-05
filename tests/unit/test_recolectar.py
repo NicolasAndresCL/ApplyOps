@@ -49,6 +49,26 @@ def test_guarda_ofertas_puntuadas() -> None:
     assert fuente.consultas == ["python", "backend"]
 
 
+def test_infiere_el_idioma_que_la_fuente_no_publica() -> None:
+    texto = (
+        "We are looking for a backend engineer to join our team. You will work with Python and "
+        "our platform, with strong skills and years of experience in the cloud for this role."
+    )
+    repo = RepoEnMemoria()
+    sin_idioma = una_oferta(id_externo="sin", idioma=None, descripcion=texto)
+    con_idioma = una_oferta(id_externo="con", idioma="pt", descripcion=texto)
+    fuente = FuenteFalsa("falsa", {"python": [sin_idioma, con_idioma]})
+
+    _caso([fuente], repo).ejecutar()
+
+    inferida = repo.filas["falsa:sin"]
+    assert (inferida.oferta.idioma, inferida.oferta.idioma_inferido) == ("en", True)
+    detalles = {c.nombre: c.detalle for c in inferida.puntaje.componentes}
+    assert detalles["idioma"] == "en (inferido)"
+    publicada = repo.filas["falsa:con"].oferta
+    assert (publicada.idioma, publicada.idioma_inferido) == ("pt", False), "lo publicado manda"
+
+
 def test_deduplica_la_misma_oferta_entre_consultas() -> None:
     repo = RepoEnMemoria()
     misma = una_oferta()

@@ -161,6 +161,7 @@ def _copiar(puntuada: OfertaPuntuada, fila: OfertaFila, ahora: datetime) -> None
     fila.sueldo_max_usd = o.sueldo_max_usd
     fila.seniority = o.seniority.value if o.seniority else None
     fila.idioma = o.idioma
+    fila.idioma_inferido = o.idioma_inferido
     fila.publicada_en = o.publicada_en
     fila.vence_en = o.vence_en
     _copiar_puntaje(p, fila)
@@ -201,6 +202,7 @@ def _a_dominio(fila: OfertaFila) -> OfertaPuntuada:
         idioma=fila.idioma,
         publicada_en=_con_zona(fila.publicada_en),
         vence_en=_con_zona(fila.vence_en),
+        idioma_inferido=fila.idioma_inferido,
     )
     puntaje = Puntaje(
         total=fila.puntaje,

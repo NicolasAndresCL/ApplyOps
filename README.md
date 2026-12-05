@@ -126,7 +126,7 @@ ApplyOps/
 ├── infra/jenkins/               # controller Jenkins reproducible (JCasC, plugins fijados) para el Jenkinsfile
 ├── Jenkinsfile                  # mismo pipeline que el CI de Actions, con agentes Docker efímeros
 ├── tests/{unit,integration,ui}  # ui: NiceGUI simulado contra la API real sobre fakes
-├── docs/adr/                    # 0001 fuentes legítimas y clic humano · 0002 scoring explicable · 0003 embudo sin contacto automatizado · 0004 seguimiento de postulaciones · 0005 contratos y MRR · 0006 CV y carta con hechos verificables · 0007 fuentes de oportunidades y scoring · 0008 más fuentes y dedupe · 0009 exponer la API · 0010 infraestructura como código
+├── docs/adr/                    # 0001 fuentes legítimas y clic humano · 0002 scoring explicable · 0003 embudo sin contacto automatizado · 0004 seguimiento de postulaciones · 0005 contratos y MRR · 0006 CV y carta con hechos verificables · 0007 fuentes de oportunidades y scoring · 0008 más fuentes y dedupe · 0009 exponer la API · 0010 infraestructura como código · 0011 idioma inferido
 ├── docs/runbooks/               # fuente-sin-datos · api-rechaza-peticiones (401/429)
 ├── Dockerfile                   # multi-stage, no-root, HEALTHCHECK a /health
 └── docker-compose.yml           # api + PostgreSQL 16 con healthcheck; migra al arrancar
@@ -293,8 +293,9 @@ mientras la API escuche en `127.0.0.1` ([ADR 0009](docs/adr/0009-exponer-la-api.
 ## La interfaz
 
 - **Bandeja:** ofertas de mayor a menor puntaje, con color por tramo (≥ 75 alto, ≥ 50 medio), filtro de
-  puntaje mínimo, **idioma que pide la oferta** (Get on Board no lo publica en ~6 de cada 10: esas salen con
-  «No indica»), «Ver descartadas» (con su motivo) y **Recolectar ahora**. Una vacante publicada en varias fuentes
+  puntaje mínimo, **idioma que pide la oferta** (casi ninguna fuente lo publica: ApplyOps lo infiere del texto y
+  lo muestra «Inglés (inferido)»; ver [ADR 0011](docs/adr/0011-idioma-inferido.md)), «Ver descartadas» (con su
+  motivo) y **Recolectar ahora**. Una vacante publicada en varias fuentes
   sale una vez, con la pastilla «También en: …».
 - **Detalle:** datos de la oferta, **por qué tiene ese puntaje** (una barra por componente con su
   explicación) y **Abrir la oferta para postular**, que lleva al portal: el clic final es tuyo. Con

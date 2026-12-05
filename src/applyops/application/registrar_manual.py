@@ -3,9 +3,9 @@
 Es la contracara de la decisión de no scrapear (ADR 0001): la persona copia la
 oferta y ApplyOps la puntúa igual que a las recolectadas. La clave se deriva de
 la URL normalizada, así cargar dos veces la misma oferta la actualiza en vez de
-duplicarla.
+duplicarla. Si no se indica el idioma, se infiere del texto (0.15.0, `domain.idioma`).
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-11-25
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from urllib.parse import urlsplit, urlunsplit
 
+from applyops.domain.idioma import completar_idioma
 from applyops.domain.oferta import Modalidad, Oferta, Seniority
 from applyops.domain.perfil import PerfilBusqueda
 from applyops.domain.puertos import RepoOfertas
@@ -68,20 +69,22 @@ class RegistrarOfertaManual:
     def ejecutar(self, datos: DatosOfertaManual) -> OfertaPuntuada:
         """Lanza `OfertaInvalidaError` si los datos violan las invariantes de `Oferta`."""
         ahora = self._reloj()
-        oferta = Oferta(
-            fuente=FUENTE_MANUAL,
-            id_externo=id_desde_url(datos.url),
-            titulo=datos.titulo.strip(),
-            empresa=datos.empresa.strip(),
-            url=datos.url.strip(),
-            descripcion=datos.descripcion.strip(),
-            modalidad=datos.modalidad,
-            paises=tuple(p.strip() for p in datos.paises if p.strip()),
-            sueldo_min_usd=datos.sueldo_min_usd,
-            sueldo_max_usd=datos.sueldo_max_usd,
-            seniority=datos.seniority,
-            idioma=datos.idioma,
-            publicada_en=ahora,
+        oferta = completar_idioma(
+            Oferta(
+                fuente=FUENTE_MANUAL,
+                id_externo=id_desde_url(datos.url),
+                titulo=datos.titulo.strip(),
+                empresa=datos.empresa.strip(),
+                url=datos.url.strip(),
+                descripcion=datos.descripcion.strip(),
+                modalidad=datos.modalidad,
+                paises=tuple(p.strip() for p in datos.paises if p.strip()),
+                sueldo_min_usd=datos.sueldo_min_usd,
+                sueldo_max_usd=datos.sueldo_max_usd,
+                seniority=datos.seniority,
+                idioma=datos.idioma,
+                publicada_en=ahora,
+            )
         )
         self._repo.guardar([OfertaPuntuada(oferta, puntuar(oferta, self._perfil), ahora)])
         return self._repo.obtener(oferta.clave)

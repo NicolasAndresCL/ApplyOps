@@ -6,6 +6,18 @@ Todos los cambios relevantes de ApplyOps. Formato
 
 ## [Sin publicar]
 
+### Añadido
+
+- **Idioma inferido** ([ADR 0011](docs/adr/0011-idioma-inferido.md)): cuando la fuente no publica el idioma que pide
+  la oferta (853 de 949 vigentes), ApplyOps lo deduce del texto: en qué está escrita y si exige otro idioma («inglés
+  B2 excluyente» pide inglés; «inglés deseable» o de lectura técnica, no). Ante la duda responde «no indica». Queda
+  marcado (`idioma_inferido` en la API, «Inglés (inferido)» en la UI y en el desglose del puntaje) y lo publicado
+  por la fuente siempre manda. Medido contra 96 ofertas de Get on Board con idioma publicado: 90 coincidencias.
+  Las negaciones no cuentan como requisito («no excluyente», «no se requiere», «not required») y un requisito escrito
+  en inglés dentro de un texto en español («Fluent English») sí (revisión Sourcery, PR #28). El filtro «no indica»
+  deja las que ni publican ni permiten inferir el idioma.
+- Migración **0010**: columna `ofertas.idioma_inferido` y relleno de lo ya recolectado con la misma función.
+
 ### Corregido
 
 - **Re-puntuar ofertas al cambiar `busqueda.yaml`**: el perfil se lee al arrancar, y lo guardado conservaba el puntaje

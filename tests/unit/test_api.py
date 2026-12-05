@@ -383,3 +383,12 @@ def _hasta(condicion: Callable[[], bool], segundos: float = 5) -> bool:
             return True
         time.sleep(0.02)
     return condicion()
+
+
+def test_las_ofertas_dicen_si_el_idioma_es_inferido() -> None:
+    repo = RepoEnMemoria()
+    repo.guardar([una_puntuada(idioma="en", idioma_inferido=True)])
+    c = TestClient(_app(repo))  # sin `with`: sin arranque, sin re-puntuar
+    resumen = c.get("/ofertas").json()[0]
+    assert (resumen["idioma"], resumen["idioma_inferido"]) == ("en", True)
+    assert c.get(f"/ofertas/{resumen['clave']}").json()["idioma_inferido"] is True

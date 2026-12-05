@@ -15,9 +15,10 @@ desglose, fuentes, resumen de la recolección y los ids que deja «Llevar al emb
 0.11.0 las ofertas traen `tambien_en` (la misma vacante en otras fuentes) y `GET /fuentes` el
 estado de cada fuente de ofertas: si está habilitada, su última recolección y su circuito. Desde la
 0.12.0, el resumen diario que lee n8n (`GET /avisos/diario`): secciones con sus elementos, totales,
-`hay_novedades` y el `texto` listo para Telegram.
+`hay_novedades` y el `texto` listo para Telegram. Desde la 0.15.0 las ofertas traen
+`idioma_inferido` (el idioma lo dedujo ApplyOps del texto porque la fuente no lo publicaba).
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-04
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
 
 from __future__ import annotations
@@ -131,6 +132,8 @@ class OfertaResumenSalida(BaseModel):
     sueldo_max_usd: int | None
     seniority: str | None
     idioma: str | None
+    # True = ApplyOps dedujo el idioma del texto (la fuente no lo publicaba): puede equivocarse.
+    idioma_inferido: bool = False
     publicada_en: datetime | None
     puntaje: int
     descarte: str | None
@@ -155,6 +158,7 @@ class OfertaResumenSalida(BaseModel):
             sueldo_max_usd=o.sueldo_max_usd,
             seniority=o.seniority.value if o.seniority else None,
             idioma=o.idioma,
+            idioma_inferido=o.idioma_inferido,
             publicada_en=o.publicada_en,
             puntaje=p.puntaje.total,
             descarte=p.puntaje.descarte,

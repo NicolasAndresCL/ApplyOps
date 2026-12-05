@@ -11,9 +11,10 @@ Tablas: `ofertas` (búsqueda de empleo), desde la 0.5.0 `prospectos` y
 la 0.9.0 `documentos_postulacion` (CV y cartas generados, con los bytes de sus PDF) y desde la
 0.10.0 `oportunidades_externas` (licitaciones y encargos freelance con su puntaje). Desde la
 0.11.0 `ofertas.grupo` (empresa y título normalizados, indexado) para agrupar la misma vacante
-publicada en varias fuentes.
+publicada en varias fuentes. Desde la 0.15.0 `ofertas.idioma_inferido` (el idioma lo dedujo
+ApplyOps del texto).
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from typing import Any
 
 from sqlalchemy import (
     JSON,
+    Boolean,
     Date,
     DateTime,
     Float,
@@ -33,6 +35,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -61,6 +64,8 @@ class OfertaFila(Base):
     sueldo_max_usd: Mapped[int | None] = mapped_column(Integer)
     seniority: Mapped[str | None] = mapped_column(String(20))
     idioma: Mapped[str | None] = mapped_column(String(5))
+    # True = el idioma lo dedujo ApplyOps del texto (`domain.idioma`); la fuente no lo publicaba.
+    idioma_inferido: Mapped[bool] = mapped_column(Boolean, server_default=false())
     publicada_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Expiración que declara la fuente (None = no la informa): pasada, la oferta no se muestra.
     vence_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

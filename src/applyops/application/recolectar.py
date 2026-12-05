@@ -35,6 +35,9 @@ descartadas incluidas— y escriben solo las que cambiaron (`RepoOfertas.actuali
 final del ciclo se saltan las que el ciclo acaba de puntuar, y un fallo ahí no convierte en fallida
 una recolección ya guardada. Mismo diseño que las oportunidades en la 0.14.0.
 
+Idioma inferido (0.15.0): a la oferta que llega sin idioma se le deduce del texto
+(`domain.idioma.completar_idioma`) antes de puntuarla, una vez por clave.
+
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
 
@@ -47,6 +50,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from applyops.domain.errores import FuenteNoDisponibleError, RecoleccionEnCursoError
+from applyops.domain.idioma import completar_idioma
 from applyops.domain.oferta import Oferta
 from applyops.domain.perfil import PerfilBusqueda
 from applyops.domain.puertos import FiltroOfertas, FuenteOfertas, RepoOfertas
@@ -320,6 +324,7 @@ class RecolectarOfertas:
                 continue
             completa = completa and resultado.completa
             for oferta in resultado.ofertas:
-                por_clave.setdefault(oferta.clave, oferta)
+                if oferta.clave not in por_clave:
+                    por_clave[oferta.clave] = completar_idioma(oferta)
         fallo_total = len(errores) == len(self._perfil.consultas)
         return _Busqueda(list(por_clave.values()), errores, completa, fallo_total)

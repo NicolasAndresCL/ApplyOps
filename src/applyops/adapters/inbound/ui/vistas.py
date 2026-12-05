@@ -23,7 +23,9 @@ parámetro; `marcar` es propio de cada cliente (resalta el menú y fija el títu
 La UI no decide nada de negocio: todo sale de la API por `ClienteApi`. Ningún
 botón postula: «Abrir la oferta» lleva al portal y el clic final es humano.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
+Desde la 0.15.0 el idioma deducido del texto se muestra «Inglés (inferido)» (`texto_idioma`).
+
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
 
 import json
@@ -71,6 +73,17 @@ SENIORITIES = {
     "experto": "Experto",
 }
 IDIOMAS = {"": "No indica", "es": "Español", "en": "Inglés", "pt": "Portugués"}
+
+
+def texto_idioma(oferta: dict[str, Any], sin_dato: str = "No indica") -> str:
+    """«Inglés», o «Inglés (inferido)» si ApplyOps lo dedujo del texto (puede equivocarse)."""
+    codigo = oferta.get("idioma") or ""
+    if not codigo:
+        return sin_dato
+    nombre = IDIOMAS.get(codigo, codigo)
+    return f"{nombre} (inferido)" if oferta.get("idioma_inferido") else nombre
+
+
 # Opciones del filtro de la bandeja: "" = todas; `no_indica` es el valor que entiende la API.
 FILTRO_IDIOMA = {
     "": "Todos",
@@ -127,7 +140,7 @@ def fila_bandeja(oferta: dict[str, Any]) -> dict[str, Any]:
         "modalidad": MODALIDADES.get(oferta["modalidad"], oferta["modalidad"]),
         "sueldo": texto_sueldo(oferta["sueldo_min_usd"], oferta["sueldo_max_usd"]),
         "seniority": SENIORITIES.get(oferta["seniority"] or "", "No indica"),
-        "idioma": IDIOMAS.get(oferta.get("idioma") or "", oferta.get("idioma") or ""),
+        "idioma": texto_idioma(oferta),
         "fuente": nombre_fuente(oferta["fuente"]),
         "tambien_en": texto_tambien_en(oferta.get("tambien_en") or []),
         "descarte": oferta["descarte"],
@@ -396,7 +409,7 @@ async def vista_detalle(cliente: ClienteApi, marcar: Marcar, clave: str) -> None
                     pildora(
                         f"USD {texto_sueldo(o['sueldo_min_usd'], o['sueldo_max_usd'])}", "payments"
                     )
-                    pildora(IDIOMAS.get(o.get("idioma") or "", "Idioma no indicado"), "translate")
+                    pildora(texto_idioma(o, sin_dato="Idioma no indicado"), "translate")
                     pildora(nombre_fuente(o["fuente"]), "source").mark("pildora-fuente")
             with ui.column().classes("items-center gap-0"):
                 ui.label(str(o["puntaje"])).classes(f"ao-puntaje {tramo(o['puntaje'])} text-h4")
