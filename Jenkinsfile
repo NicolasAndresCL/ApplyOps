@@ -13,6 +13,9 @@ def IMG_CURL = 'curlimages/curl:8.11.1'            // prueba de humo dentro de l
 def IMG_KUBECTL = 'registry.k8s.io/kubectl:v1.34.1'
 def IMG_KUBECONFORM = 'ghcr.io/yannh/kubeconform:v0.8.0'
 def IMG_TERRAFORM = 'hashicorp/terraform:1.14.0'   // igual que required_version y el CI
+def IMG_TFLINT = 'ghcr.io/terraform-linters/tflint:v0.66.0'   // la misma versión que el CI
+// Esquemas de CRDs (el Middleware de Traefik del overlay vps): catálogo de datree.
+def CRD_SCHEMAS = 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
 
 pipeline {
     // Sin agente global: cada etapa elige el suyo (así ninguna hereda uno por descuido).
@@ -132,12 +135,13 @@ pipeline {
                               # El secretGenerator exige secretos.env (no versionado): el ejemplo basta para validar.
                               [ -f "${d}secretos.env" ] || cp "${d}secretos.env.example" "${d}secretos.env"
                               docker run --rm --volumes-from "$HOSTNAME" -w "$WORKSPACE" ''' + IMG_KUBECTL + ''' kustomize "$d" \
-                                | docker run -i --rm ''' + IMG_KUBECONFORM + ''' -strict -summary -kubernetes-version 1.34.1 -
+                                | docker run -i --rm ''' + IMG_KUBECONFORM + ''' -strict -summary -kubernetes-version 1.34.1 \
+                                    -schema-location default -schema-location "''' + CRD_SCHEMAS + '''" -
                             done
                         '''
                     }
                 }
-                stage('Terraform: fmt + validate') {
+                stage('Terraform: fmt + validate + tflint') {
                     when { expression { fileExists('infra/terraform/github') } }
                     steps {
                         // validate necesita init, pero sin backend: no toca estado ni credenciales.
@@ -147,6 +151,10 @@ pipeline {
                             $TF fmt -check -recursive -diff
                             $TF init -backend=false -input=false
                             $TF validate
+                            # tflint como en el CI: sin esto, un hallazgo solo de tflint dejaba Jenkins en verde
+                            # y Actions en rojo. --init baja el ruleset al contenedor efímero.
+                            docker run --rm --volumes-from "$HOSTNAME" -w "$WORKSPACE/infra/terraform/github" \
+                              --entrypoint sh ''' + IMG_TFLINT + ''' -c 'tflint --init && tflint --format compact'
                         '''
                     }
                 }

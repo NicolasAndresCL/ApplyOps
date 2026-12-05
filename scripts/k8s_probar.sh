@@ -16,6 +16,9 @@ NOMBRE="applyops-k3s-prueba"
 K3S_IMAGEN="rancher/k3s:v1.34.1-k3s1"
 KUBECONFORM_IMAGEN="ghcr.io/yannh/kubeconform:v0.8.0"
 K8S_VERSION="1.34.1"
+# Esquemas de CRDs (el Middleware de Traefik del overlay vps) desde el catálogo de datree.
+CRD_SCHEMAS='https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+HTPASSWD_IMAGEN="httpd:2.4-alpine"
 PUERTO_INGRESS="${K8S_PUERTO_INGRESS:-18081}"   # no choca con 8000/8080/5432/5433 de compose
 VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)"
 IMAGEN="applyops:$VERSION"
@@ -29,6 +32,7 @@ for a in "$@"; do
 done
 
 FALLOS=0
+K3S_CREADO=0   # solo se borra el k3s que levantó ESTA corrida (otra en paralelo no se toca)
 CREADOS=()   # secretos.env generados por este script (se borran al salir)
 
 ok()   { echo "  [OK]   $*"; }
@@ -38,7 +42,9 @@ kc()   { docker exec -i "$NOMBRE" kubectl "$@"; }
 
 limpiar() {
   paso "Limpieza"
-  docker rm -f -v "$NOMBRE" >/dev/null 2>&1 && echo "  contenedor $NOMBRE eliminado (con sus volúmenes anónimos)"
+  if [ "$K3S_CREADO" -eq 1 ]; then
+    docker rm -f -v "$NOMBRE" >/dev/null 2>&1 && echo "  contenedor $NOMBRE eliminado (con sus volúmenes anónimos)"
+  fi
   for f in "${CREADOS[@]:-}"; do [ -n "$f" ] && rm -f "$f" && echo "  borrado $f"; done
   docker ps -a --filter "name=$NOMBRE" --format '  quedan: {{.Names}}' | grep . || echo "  no queda ningún contenedor $NOMBRE"
 }
@@ -71,7 +77,8 @@ for ov in local vps; do
   if ! kubectl kustomize "$K8S/overlays/$ov" > "$K8S/.render-$ov.yaml" 2> "$K8S/.render-$ov.err"; then
     mal "kubectl kustomize overlays/$ov"; cat "$K8S/.render-$ov.err"; continue
   fi
-  salida="$(docker run --rm -i "$KUBECONFORM_IMAGEN" -strict -summary -kubernetes-version "$K8S_VERSION" - < "$K8S/.render-$ov.yaml" 2>&1)"
+  salida="$(docker run --rm -i "$KUBECONFORM_IMAGEN" -strict -summary -kubernetes-version "$K8S_VERSION" \
+    -schema-location default -schema-location "$CRD_SCHEMAS" - < "$K8S/.render-$ov.yaml" 2>&1)"
   if [ $? -eq 0 ]; then ok "overlays/$ov: $(echo "$salida" | tail -1)"; else mal "kubeconform overlays/$ov"; echo "$salida"; fi
   rm -f "$K8S/.render-$ov.yaml" "$K8S/.render-$ov.err"
 done
@@ -86,7 +93,13 @@ if [ "$SIN_BUILD" -eq 0 ] || ! docker image inspect "$IMAGEN" >/dev/null 2>&1; t
   docker build -q -t "$IMAGEN" . >/dev/null || { mal "docker build"; exit 1; }
 fi
 ok "imagen $IMAGEN lista"
-docker rm -f -v "$NOMBRE" >/dev/null 2>&1
+# Si ya existe (otra corrida en curso o restos de una que murió sin limpiar), NO se borra: podría
+# ser de otra persona o proceso. Se aborta y se dice cómo liberarlo.
+if docker ps -a --format '{{.Names}}' | grep -qx "$NOMBRE"; then
+  mal "ya existe un contenedor $NOMBRE (¿otra corrida?). Si es un resto: docker rm -f -v $NOMBRE"
+  exit 1
+fi
+K3S_CREADO=1
 docker run -d --name "$NOMBRE" --privileged \
   --tmpfs /run --tmpfs /var/run \
   -p "127.0.0.1:${PUERTO_INGRESS}:80" \
@@ -172,8 +185,32 @@ n="$(kc -n applyops get cm -o yaml | grep -ci 'POSTGRES_PASSWORD\|API_TOKEN')"
 
 # Aislamiento de fallos del Pod: no-root y raíz de solo lectura.
 u="$(kc -n applyops exec deploy/api -c api -- id -u)"; [ "$u" = 999 ] && ok "API corre como uid $u" || mal "API corre como uid $u"
-kc -n applyops exec deploy/api -c api -- sh -c 'touch /app/x 2>/dev/null && echo escribible || echo solo-lectura' | grep -q solo-lectura \
-  && ok "raíz de solo lectura" || mal "la raíz es escribible"
+# Se comprueba en el spec del pod que corre (un `touch` que falla por permisos no lo probaría).
+for d in api ui; do
+  ro="$(kc -n applyops get pod -l app.kubernetes.io/name=$d \
+    -o jsonpath="{.items[0].spec.containers[?(@.name=='$d')].securityContext.readOnlyRootFilesystem}")"
+  [ "$ro" = true ] && ok "$d: readOnlyRootFilesystem=true en el pod" || mal "$d: readOnlyRootFilesystem=$ro"
+done
+
+# Basic auth de Traefik delante de la UI (el Middleware del overlay vps), probado de verdad: se
+# aplica al Ingress local con un usuario de prueba y se exige 401 sin credenciales y 200 con ellas.
+clave_ui="$(secreto_hex)"
+docker run --rm "$HTPASSWD_IMAGEN" htpasswd -nbB prueba "$clave_ui" | head -1 > "$K8S/.users-prueba"
+kubectl create secret generic applyops-ui-auth --from-file=users="$K8S/.users-prueba" \
+  --dry-run=client -o yaml | kc -n applyops apply -f - >/dev/null
+rm -f "$K8S/.users-prueba"
+kc -n applyops apply -f - < "$K8S/overlays/vps/middleware-ui-auth.yaml" >/dev/null
+kc -n applyops annotate ingress ui --overwrite \
+  traefik.ingress.kubernetes.io/router.middlewares=applyops-ui-auth@kubernetescrd >/dev/null
+c=000
+for i in $(seq 1 20); do
+  c="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PUERTO_INGRESS}/")"; [ "$c" = 401 ] && break; sleep 2
+done
+[ "$c" = 401 ] && ok "UI con basic auth: sin credenciales = 401" || mal "UI con basic auth: sin credenciales = $c (esperado 401)"
+c="$(curl -s -o /dev/null -w '%{http_code}' -u "prueba:$clave_ui" "http://127.0.0.1:${PUERTO_INGRESS}/")"
+[ "$c" = 200 ] && ok "UI con basic auth: con credenciales = 200" || mal "UI con basic auth: con credenciales = $c"
+c="$(curl -s -o /dev/null -w '%{http_code}' -u "prueba:otra-clave" "http://127.0.0.1:${PUERTO_INGRESS}/")"
+[ "$c" = 401 ] && ok "UI con basic auth: clave errónea = 401" || mal "UI con basic auth: clave errónea = $c"
 
 paso "Resultado"
 if [ "$FALLOS" -eq 0 ]; then echo "  TODO EN VERDE"; else echo "  $FALLOS comprobación(es) fallaron"; fi

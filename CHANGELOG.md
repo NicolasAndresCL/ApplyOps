@@ -18,7 +18,9 @@ carga). Compose sigue siendo el entorno local.
   overlays `local` (k3s en Docker) y `vps` (k3s del VPS: Ingress de Traefik con TLS, `API_EXIGIR_TOKEN=true`, perfil
   real como Secret creado fuera de git). Una réplica con `Recreate` porque las migraciones corren al arrancar;
   probes `/health` y `/ready`, PSA `restricted`, no-root, raíz de solo lectura y NetworkPolicy de mínimo acceso.
-  `scripts/k8s_probar.sh` lo prueba de punta a punta en un k3s efímero y lo borra al terminar.
+  En el VPS la UI va detrás de un `basicAuth` de Traefik (la API ya exige su token).
+  `scripts/k8s_probar.sh` lo prueba de punta a punta en un k3s efímero (también el `basicAuth`) y lo borra al
+  terminar.
 - (minor) **Protección de `main` en Terraform** (`infra/terraform/github/`): un ruleset con PR obligatorio, los 4
   checks del CI emitidos por GitHub Actions, solo squash, sin force-push ni borrado, y salida de emergencia del admin
   solo vía PR. Se aplica a mano con el token del dueño (guía en su README).

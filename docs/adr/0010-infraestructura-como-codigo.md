@@ -36,6 +36,10 @@ Las tres cosas tenían que verificarse de verdad en el Lenovo, que no tiene Terr
   `drop ALL`, seccomp `RuntimeDefault`, raíz de solo lectura con `emptyDir` donde hace falta escribir
   (`/tmp`, `/app/.nicegui`, el socket de PostgreSQL), ServiceAccount sin token y `enableServiceLinks: false` (un
   Service llamado `ui` o `postgres` inyectaría variables como `UI_PORT=tcp://…` que pisan la configuración).
+- **La UI va detrás de `basicAuth` de Traefik en el VPS** (Middleware `ui-auth`, Secret creado a mano con una
+  línea htpasswd bcrypt). La UI no tiene login y llama a la API con el token desde el servidor: publicarla sin
+  esa capa expondría el CV y las postulaciones y dejaría generar documentos con la key de Claude. Lo detectó la
+  revisión de Sourcery en el PR #20; `scripts/k8s_probar.sh` lo prueba (401 sin credenciales, 200 con ellas).
 - **NetworkPolicy de mínimo acceso**: todo denegado; se abre Traefik→UI, UI→API, API→PostgreSQL, la API a Internet
   por 80/443 (sin redes privadas) y DNS.
 - **Secretos y perfil fuera de git**: `secretGenerator` desde un `secretos.env` no versionado (hay un `.example`), y

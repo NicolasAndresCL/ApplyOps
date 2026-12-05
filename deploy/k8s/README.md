@@ -33,6 +33,7 @@ deploy/k8s/
         ├── kustomization.yaml     # imagen del registro, token obligatorio, host + TLS, perfil
         ├── patch-perfil.yaml      # monta el perfil real desde un Secret
         ├── ingress-api.yaml       # la API publicada (solo con API_TOKEN)
+        ├── middleware-ui-auth.yaml # basic auth de Traefik delante de la UI (Secret applyops-ui-auth)
         ├── networkpolicy-api-traefik.yaml
         └── secretos.env.example
 ```
@@ -86,6 +87,16 @@ API (Ingress propio). Requiere un controlador de políticas: k3s trae kube-route
 seccomp `RuntimeDefault` y **raíz de solo lectura** con `emptyDir` donde hay que escribir (`/tmp`, la UI
 en `/app/.nicegui`, PostgreSQL en `/var/run/postgresql`). `enableServiceLinks: false`: un Service llamado
 `ui` o `api` inyectaría variables como `UI_PORT=tcp://…` que chocan con la configuración de la app.
+
+Los `emptyDir` nacen con permisos 0777, así que el uid 999 escribe sin `fsGroup`. El de la UI guarda la
+sesión de NiceGUI (el **tema elegido**): se pierde al recrear el pod y el tema vuelve al de por defecto.
+Se acepta (es una preferencia de un solo usuario); un PVC para la UI lo resolvería si molesta.
+
+**Acceso desde fuera (overlay `vps`).** La API se publica con su propio Ingress y **exige el token**
+(`API_EXIGIR_TOKEN=true`: sin token no arranca). La UI no tiene login propio y llama a la API con el token
+desde el servidor, así que va detrás de un **Middleware `basicAuth` de Traefik** (`ui-auth`, con el Secret
+`applyops-ui-auth` creado a mano). `scripts/k8s_probar.sh` lo prueba en el k3s: 401 sin credenciales o con una
+clave errónea, 200 con la correcta.
 
 **Apagado.** `terminationGracePeriodSeconds: 75` en la API = `stop_grace_period: 75s` de compose
 (30 s de `--timeout-graceful-shutdown` + 30 s de drenaje, en paralelo, con margen).
@@ -169,6 +180,35 @@ kubectl -n applyops create secret generic applyops-perfil --from-file=perfil/
 
 - `--from-file=perfil/` guarda cada archivo de la carpeta como una clave. Salida: `secret/applyops-perfil created`.
   Para actualizarlo: `kubectl -n applyops create secret generic applyops-perfil --from-file=perfil/ --dry-run=client -o yaml | kubectl apply -f -`.
+- **Ojo al actualizarlo:** la API lee el perfil **al arrancar** y este Secret tiene nombre fijo, así que cambiarlo
+  no reinicia nada. Después de actualizarlo, reinicia la API:
+  `kubectl -n applyops rollout restart deployment/api` (`rollout restart` cambia una anotación del template y
+  Kubernetes recrea el pod; con `Recreate`, la API se corta unos segundos).
+
+**5b. Usuario y clave para entrar a la UI** (basic auth de Traefik, obligatorio). La UI usa el token de
+la API desde el servidor: sin esta capa, cualquiera con el dominio vería tu CV y tus postulaciones. En tu
+equipo, en Git Bash (`$`):
+
+```bash
+docker run --rm httpd:2.4-alpine htpasswd -nbB nicolas 'UNA-CLAVE-LARGA' > ui.htpasswd
+```
+
+- `htpasswd` es la herramienta de Apache para generar credenciales; se usa desde su imagen para no instalar nada.
+- `-n` imprime en pantalla en vez de escribir un archivo de Apache, `-b` toma la clave del argumento y `-B`
+  usa **bcrypt** (el hash que Traefik acepta y el más resistente). `>` guarda la línea en `ui.htpasswd`.
+- **Esperado:** una línea `nicolas:$2y$05$…`. Usa una clave nueva y larga (un gestor de contraseñas); el comando
+  queda en el historial de la shell, así que bórralo después (`history -d <n>`) o usa `-i` para leerla de stdin.
+
+```bash
+kubectl -n applyops create secret generic applyops-ui-auth --from-file=users=ui.htpasswd
+```
+
+- `--from-file=users=…` crea la clave `users`, que es la que lee el Middleware `ui-auth`
+  (`overlays/vps/middleware-ui-auth.yaml`). **Esperado:** `secret/applyops-ui-auth created`.
+- Borra `ui.htpasswd` después (`rm ui.htpasswd`): tiene el hash de tu clave.
+- **Si falta este Secret**, Traefik responde 500 en la UI (el Middleware no encuentra a quién validar): eso es
+  más seguro que dejarla abierta. Para cambiar la clave, repite los dos comandos con
+  `--dry-run=client -o yaml | kubectl apply -f -` al final del segundo.
 
 **6. Certificados TLS** (si no usas cert-manager):
 
@@ -191,6 +231,8 @@ kubectl apply -k deploy/k8s/overlays/vps
 ```
 
 - `-k` = «construye con Kustomize y aplica». Salida: una línea `created` por recurso.
+- Necesita los CRD de Traefik (el `Middleware`): k3s los trae. En otro clúster sin Traefik, el apply falla con
+  `no matches for kind "Middleware"`.
 
 **8. Esperar el despliegue:**
 
@@ -209,14 +251,38 @@ curl -s -o /dev/null -w '%{http_code}\n' https://api.applyops.COMPLETAR.example/
 
 - Espera `200`. Sin `Authorization: Bearer <API_TOKEN>`, cualquier otra ruta responde `401`.
 
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' https://applyops.COMPLETAR.example/
+```
+
+- **Espera `401`** (la UI pide usuario y clave). Si da `200`, la UI quedó **abierta**: revisa que el Ingress
+  tenga la anotación `router.middlewares` (`kubectl -n applyops get ingress ui -o yaml`) antes de seguir.
+  Con `-u nicolas:<clave>` debe dar `200`.
+
 **Actualizar a otra versión:** cambia el tag en `base/kustomization.yaml` (y la etiqueta `version`),
 sube la imagen y repite 7–8. **Volver atrás:** `kubectl -n applyops rollout undo deployment/api`
 (las migraciones de Alembic no se deshacen solas: solo sirve si el cambio de esquema es compatible).
 
 **Cambiar un secreto:** edita `secretos.env` y repite el paso 7 (`apply -k`): el Secret nuevo tiene otro
-hash, así que API y UI se reinician solos. Excepción: si cambiaste `POSTGRES_PASSWORD`, la base
-**conserva la clave vieja** (se fija al inicializar el volumen): cámbiala antes con
-`ALTER USER applyops PASSWORD '...'` desde `kubectl -n applyops exec -it postgres-0 -- psql -U applyops`.
+hash, así que API y UI se reinician solos. Dos cosas más:
+
+- **El Secret viejo no se borra solo** (`apply -k` no elimina lo que dejó de estar en el render): sigue en el
+  namespace con el token anterior. Después de que el rollout termine, lista los Secrets y borra los viejos:
+
+  ```bash
+  kubectl -n applyops get secrets -l '!kubernetes.io/service-account.name' --sort-by=.metadata.creationTimestamp
+  ```
+
+  - `--sort-by` los ordena del más viejo al más nuevo: los `applyops-secretos-<hash>` que no son el último son
+    los anteriores. Comprueba cuál usa el pod (`kubectl -n applyops get deploy api -o yaml | grep applyops-secretos`)
+    y borra los demás con `kubectl -n applyops delete secret applyops-secretos-<hash-viejo>`.
+
+- **`POSTGRES_PASSWORD`**: la base **conserva la clave vieja** (se fija al inicializar el volumen). El orden
+  seguro es: (1) anota la clave vieja; (2) `ALTER USER applyops PASSWORD '<nueva>'` desde
+  `kubectl -n applyops exec -it postgres-0 -- psql -U applyops`; (3) de inmediato, `apply -k` con la nueva en
+  `secretos.env`. Entre (2) y el fin del rollout la API no conecta: es un corte de segundos. **Si el `apply`
+  falla**, la API queda con la clave vieja y la base con la nueva: vuelve atrás con
+  `ALTER USER applyops PASSWORD '<vieja>'` y la API se recupera sola (vuelve a reintentar la conexión).
 
 ## Si algo falla
 
@@ -229,6 +295,9 @@ hash, así que API y UI se reinician solos. Excepción: si cambiaste `POSTGRES_P
 | `ImagePullBackOff` | Tag no existe en el registro / falta credencial | Revisar `newName`/tag; en local, reimportar la imagen |
 | UI `Running` pero vacía | La API no responde o `API_TOKEN` distinto en UI y API | Mismo `secretos.env` para ambos; reiniciar la UI |
 | Pod rechazado por PSA | Un manifiesto perdió `runAsNonRoot`/`drop: ALL` | El evento lo indica; restaurar el `securityContext` |
+| UI responde 500 en el VPS | Falta el Secret `applyops-ui-auth` o no tiene la clave `users` | Paso 5b; `kubectl -n applyops describe middleware ui-auth` |
+| UI responde 200 sin pedir clave en el VPS | El Ingress perdió la anotación `router.middlewares` | **Urgente**: revisar el patch del overlay `vps` y reaplicar |
+| El tema elegido vuelve al de por defecto | `/app/.nicegui` es un `emptyDir`: se borra al recrear el pod de la UI | Limitación conocida (ver «Decisiones»); se vuelve a elegir |
 
 ## Respaldo de la base
 

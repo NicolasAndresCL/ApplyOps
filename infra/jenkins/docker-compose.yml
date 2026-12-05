@@ -28,8 +28,9 @@ services:
       # JENKINS_HOME en volumen nombrado, NUNCA bind mount de Windows (arranque 100 veces más lento).
       - jenkins_home:/var/jenkins_home
       - /var/run/docker.sock:/var/run/docker.sock
-      # Repo a probar, de solo lectura. Solo hace falta con JENKINS_REPO_URL=file:///repo-local.
-      - ${JENKINS_REPO_LOCAL_RUTA:?definir JENKINS_REPO_LOCAL_RUTA en infra/jenkins/.env}:/repo-local:ro
+      # Repo a probar, de solo lectura. Solo se usa con JENKINS_REPO_URL=file:///repo-local; con un repo
+      # remoto (GitHub) no hace falta definirla y se monta esta misma carpeta, que no se lee.
+      - ${JENKINS_REPO_LOCAL_RUTA:-.}:/repo-local:ro
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:8080/login -o /dev/null"]
       interval: 10s

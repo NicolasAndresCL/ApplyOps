@@ -10,6 +10,7 @@ namespace: applyops
 resources:
   - ../../base
   - ingress-api.yaml
+  - middleware-ui-auth.yaml   # basic auth de Traefik delante de la UI (obligatorio fuera de localhost)
   - networkpolicy-api-traefik.yaml
 
 secretGenerator:
@@ -52,3 +53,5 @@ patches:
         path: /metadata/annotations
         value:
           traefik.ingress.kubernetes.io/router.entrypoints: websecure
+          # <namespace>-<nombre>@kubernetescrd: el Middleware ui-auth del namespace applyops.
+          traefik.ingress.kubernetes.io/router.middlewares: applyops-ui-auth@kubernetescrd

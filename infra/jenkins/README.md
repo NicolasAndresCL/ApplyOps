@@ -85,7 +85,8 @@ PS> Copy-Item .env.example .env
 Edita `.env` con tu editor y cambia tres cosas:
 
 - `JENKINS_ADMIN_PASSWORD`: una contraseña larga propia (con la de la plantilla, cualquiera que llegue al puerto entra).
-- `JENKINS_REPO_LOCAL_RUTA`: la ruta de tu repo con barras normales, p. ej. `C:/dev/projects/ApplyOps`.
+- `JENKINS_REPO_LOCAL_RUTA`: la ruta de tu repo con barras normales, p. ej. `C:/dev/projects/ApplyOps`. Solo hace
+  falta para probar una rama local (`JENKINS_REPO_URL=file:///repo-local`); con el repo de GitHub se puede omitir.
 - `JENKINS_REPO_RAMA`: la rama a leer, p. ej. `*/feat/infra-jenkins-terraform-k8s` (o `*/main`).
 
 ### 2. Construir y levantar el controller
@@ -158,7 +159,7 @@ Etapas y qué esperar:
 | Lint y tipos | `ruff check`, `ruff format --check`, `mypy` | ~5 min (casi todo es `pip install` de las dependencias, sin caché de pip entre builds) |
 | Tests | `pytest` con cobertura ≥ 80 % contra PostgreSQL 16 | ~5 min (pytest: 1156 tests en ~96 s, cobertura 97,9 %; el resto, `pip install`) |
 | Imagen | `docker compose up --build --wait` y `curl` a `/health` y a la UI | ~1 min con caché de capas; más la primera vez |
-| Validar infraestructura | `kustomize` + `kubeconform` y `terraform fmt/validate`; **se salta** si las carpetas no existen | ~10 s (medido con fixtures; sin las carpetas, se salta) |
+| Validar infraestructura | `kustomize` + `kubeconform` (con los esquemas de CRDs para el Middleware de Traefik) y `terraform fmt/validate` + `tflint`, igual que el CI; **se salta** si las carpetas no existen | ~10 s (medido con fixtures; sin las carpetas, se salta) |
 
 ### 6. Bajar el controller
 

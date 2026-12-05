@@ -49,3 +49,4 @@ infra/terraform/**/tfplan
 infra/terraform/**/*.tfvars
 deploy/k8s/overlays/*/secretos.env
 deploy/k8s/.render-*
+deploy/k8s/.users-*
