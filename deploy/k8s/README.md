@@ -138,8 +138,10 @@ equipo con `kubectl` apuntando al VPS.
 
 **1. La imagen ya está en el registro.** El workflow `Imagen` (`.github/workflows/imagen.yml`) la publica sola al
 empujar el tag `vX.Y.Z`: `ghcr.io/nicolasandrescl/applyops:X.Y.Z`, la misma versión que fija `images:` en la base.
-Antes de subirla comprueba que la versión dentro de la imagen coincide con el tag, que no lleva el perfil real ni
-`.env` y que no corre como root; publica con procedencia y SBOM. Para un tag anterior al workflow (en tu equipo,
+Sube un único build solo por digest, lo baja, comprueba que la versión dentro coincide con el tag, que no lleva el
+perfil real ni `.env` y que no corre como root, y recién entonces le pone la etiqueta (con procedencia y SBOM). Una
+versión publicada no se reescribe: si la etiqueta ya existe, el workflow falla. **Solo `linux/amd64`**: si el VPS
+fuera ARM (`uname -m` = `aarch64`), hay que agregar `linux/arm64` en `PLATAFORMA` y QEMU al workflow. Para un tag anterior al workflow (en tu equipo,
 Git Bash `$`):
 
 ```bash
@@ -159,7 +161,10 @@ docker manifest inspect ghcr.io/nicolasandrescl/applyops:0.13.0 >/dev/null && ec
   *Packages* → `applyops` → *Package settings* → *Change visibility* (el código ya es público), o crea un
   `imagePullSecret` en el clúster si prefieres mantenerlo privado.
 - **No construyas y subas la imagen a mano desde tu equipo**: el workflow garantiza que lo publicado es exactamente
-  el commit del tag. (El `.dockerignore` igual deja fuera `perfil/*.yaml` salvo los `.example`.)
+  el commit del tag y la imagen verificada. (El `.dockerignore` igual deja fuera los YAML de `perfil/`, a cualquier
+  profundidad, salvo los `.example`, y todo `.env`.)
+- En la página del paquete pueden aparecer versiones **sin etiqueta**: son digests subidos que no pasaron las
+  comprobaciones (o de una corrida cortada). Nada las referencia por nombre; se pueden borrar desde *Package settings*.
 
 **2. Completar el overlay** `overlays/vps/`: `newName` de la imagen (ya apunta a GHCR; cámbialo solo si usas otro registro), los dos hosts
 `applyops.COMPLETAR.example` / `api.applyops.COMPLETAR.example` (en `kustomization.yaml` e
