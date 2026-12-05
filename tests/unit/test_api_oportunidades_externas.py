@@ -11,14 +11,19 @@ Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator
+import time
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
 from applyops.application.servicios.oportunidades_externas import RecolectarOportunidades
-from applyops.main import crear_app
+from applyops.domain.servicios.oportunidades_externas import (
+    OportunidadPuntuada,
+    puntuar_oportunidad,
+)
+from applyops.main import OpcionesApi, crear_app
 from tests.fakes import (
     AHORA,
     FuenteOportunidadesCaida,
@@ -242,19 +247,75 @@ def test_arrancar_re_puntua_con_los_criterios_recien_leidos() -> None:
         )
     )
     with TestClient(app) as c:
+        # Corre en segundo plano: no demora el arranque.
+        assert _hasta(lambda: repo.obtener(CLAVE).puntaje.total == 0)
         fila = c.get("/oportunidades-externas", params={"incluir_descartadas": True}).json()
 
-    assert repo.obtener(CLAVE).puntaje.total == 0
     assert fila[0]["descarte"] == "El título contiene «software»"
 
 
-def test_si_re_puntuar_falla_la_api_arranca_igual(caplog: pytest.LogCaptureFixture) -> None:
-    class RepoCaido(RepoOportunidadesEnMemoria):
-        def listar(self, filtro):  # type: ignore[no-untyped-def]
-            raise ConnectionError("la base todavía no acepta conexiones")
+def _hasta(condicion: Callable[[], bool], segundos: float = 5) -> bool:
+    fin = time.monotonic() + segundos
+    while time.monotonic() < fin:
+        if condicion():
+            return True
+        time.sleep(0.02)
+    return condicion()
 
-    app = crear_app(contenedor_de_prueba(RepoEnMemoria(), repo_oportunidades=RepoCaido()))
-    with caplog.at_level(logging.WARNING), TestClient(app) as c:
-        assert c.get("/health").status_code == 200
+
+class _RepoQueFallaAlPrincipio(RepoOportunidadesEnMemoria):
+    """`listar` falla las primeras `fallos` veces, como una base que aún no acepta conexiones."""
+
+    def __init__(self, fallos: int) -> None:
+        super().__init__()
+        self.fallos = fallos
+        self.llamadas = 0
+
+    def listar(self, filtro):  # type: ignore[no-untyped-def]
+        self.llamadas += 1
+        if self.llamadas <= self.fallos:
+            raise ConnectionError("la base todavía no acepta conexiones")
+        return super().listar(filtro)
+
+
+def _app_con(repo: RepoOportunidadesEnMemoria, esperas: tuple[float, ...]):  # type: ignore[no-untyped-def]
+    return crear_app(
+        contenedor_de_prueba(
+            RepoEnMemoria(),
+            repo_oportunidades=repo,
+            criterios_oportunidades=un_criterios(palabras_excluidas=("software",)),
+        ),
+        OpcionesApi(esperas_repuntuar_s=esperas),
+    )
+
+
+def test_si_la_base_no_responde_al_arrancar_reintenta_y_re_puntua_despues(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    repo = _RepoQueFallaAlPrincipio(fallos=1)
+    repo.guardar([_puntuada_con_criterios_viejos()])
+    with caplog.at_level(logging.WARNING), TestClient(_app_con(repo, (0, 0.05))) as c:
+        assert c.get("/health").status_code == 200, "la API arranca aunque la base falle"
+        assert _hasta(lambda: repo.obtener(CLAVE).puntaje.total == 0), "el reintento re-puntúa"
 
     assert "No se pudieron re-puntuar las oportunidades al arrancar" in caplog.text
+    assert repo.llamadas == 2
+
+
+def test_si_nunca_responde_se_rinde_y_lo_dice(caplog: pytest.LogCaptureFixture) -> None:
+    repo = _RepoQueFallaAlPrincipio(fallos=99)
+    with caplog.at_level(logging.WARNING), TestClient(_app_con(repo, (0, 0.01, 0.01))) as c:
+        assert c.get("/health").status_code == 200
+        assert _hasta(lambda: "se rindió" in caplog.text)
+
+    assert repo.llamadas == 3
+
+
+def _puntuada_con_criterios_viejos() -> OportunidadPuntuada:
+    externa = una_externa()
+    return OportunidadPuntuada(
+        oportunidad=externa,
+        puntaje=puntuar_oportunidad(externa, un_criterios(), AHORA),
+        vista_por_primera_vez=AHORA,
+        vista_por_ultima_vez=AHORA,
+    )

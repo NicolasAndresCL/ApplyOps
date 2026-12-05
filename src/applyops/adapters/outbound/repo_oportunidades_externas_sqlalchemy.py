@@ -33,7 +33,11 @@ from sqlalchemy.orm import Session, sessionmaker
 from applyops.adapters.outbound.modelos_sqlalchemy import OportunidadExternaFila
 from applyops.domain.errores import OportunidadExternaNoEncontradaError
 from applyops.domain.scoring import Componente, Puntaje
-from applyops.domain.servicios.oportunidades_externas import OportunidadExterna, OportunidadPuntuada
+from applyops.domain.servicios.oportunidades_externas import (
+    LARGO_MAXIMO_TITULO,
+    OportunidadExterna,
+    OportunidadPuntuada,
+)
 from applyops.domain.servicios.puertos import FiltroOportunidades
 
 # Claves por `IN (...)` al re-puntuar: lejos del límite de parámetros de SQLite y PostgreSQL.
@@ -138,7 +142,7 @@ def _copiar(puntuada: OportunidadPuntuada, fila: OportunidadExternaFila) -> None
     o, p = puntuada.oportunidad, puntuada.puntaje
     fila.fuente = o.fuente
     fila.id_externo = o.id_externo
-    fila.titulo = o.titulo[:500]
+    fila.titulo = o.titulo[:LARGO_MAXIMO_TITULO]
     fila.descripcion = o.descripcion
     fila.comprador = o.comprador[:510]
     fila.unidad = o.unidad[:510] if o.unidad else None

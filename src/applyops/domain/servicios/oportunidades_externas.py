@@ -53,6 +53,9 @@ SEGUNDOS_POR_DIA = 86_400
 # Más que esto ya no cambia nada útil (una palabra de peso 1 en el título satura casi cualquier
 # `saturacion_palabras` razonable) y un valor desbocado en el YAML no debe tumbar la recolección.
 MULTIPLICADOR_TITULO_MAXIMO = 10
+# Largo del título que se guarda y, por eso, el que se puntúa: así recolectar y re-puntuar (que lee
+# lo guardado) ven el mismo texto. La descripción completa se guarda entera y cuenta igual.
+LARGO_MAXIMO_TITULO = 500
 
 # El puntaje de una oportunidad externa es un `Puntaje` como el de las ofertas: mismo total,
 # mismo desglose por componente y mismo motivo de descarte.
@@ -241,7 +244,7 @@ def puntuar_oportunidad(
 def _motivo_descarte(
     oportunidad: OportunidadExterna, criterios: CriteriosOportunidades, dias: float | None
 ) -> str | None:
-    titulo = normalizar(oportunidad.titulo)
+    titulo = normalizar(oportunidad.titulo[:LARGO_MAXIMO_TITULO])
     for palabra in criterios.palabras_excluidas:
         if menciona(titulo, palabra):
             return f"El título contiene «{palabra}»"
@@ -255,7 +258,7 @@ def _motivo_descarte(
 
 def _palabras(oportunidad: OportunidadExterna, criterios: CriteriosOportunidades) -> Componente:
     maximo = criterios.pesos.palabras
-    titulo = normalizar(oportunidad.titulo)
+    titulo = normalizar(oportunidad.titulo[:LARGO_MAXIMO_TITULO])
     descripcion = normalizar(oportunidad.descripcion)
     en_titulo: list[Skill] = []
     en_descripcion: list[Skill] = []

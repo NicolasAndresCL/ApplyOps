@@ -83,6 +83,16 @@ def test_una_palabra_en_titulo_y_descripcion_cuenta_una_sola_vez() -> None:
     assert componente.detalle == "En el título (×2): API"
 
 
+def test_se_puntua_el_titulo_que_se_guarda() -> None:
+    # El repositorio guarda 500 caracteres de título y re-puntuar lee lo guardado: puntuar al
+    # recolectar con el título entero daría otro resultado que re-puntuar (Sourcery, PR #24).
+    largo = "x " * 260 + "API"  # «API» empieza después del carácter 500
+    una = una_externa(titulo=largo, descripcion="")
+    assert _por_nombre(puntuar_oportunidad(una, un_criterios(), AHORA), "palabras").puntos == 0
+    con_obras = una_externa(titulo="x " * 260 + "obras", descripcion="")
+    assert not puntuar_oportunidad(con_obras, un_criterios(), AHORA).descartada
+
+
 def test_multiplicador_uno_trata_titulo_y_descripcion_igual() -> None:
     criterios = un_criterios(multiplicador_titulo=1)
     una = una_externa(titulo="Servicio de API", descripcion="Con dashboard")

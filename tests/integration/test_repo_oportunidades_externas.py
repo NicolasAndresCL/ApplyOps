@@ -15,6 +15,8 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
+from sqlalchemy import event
+from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from applyops.adapters.outbound import repo_oportunidades_externas_sqlalchemy as modulo_repo
@@ -265,13 +267,34 @@ def test_actualizar_puntajes_solo_cambia_el_puntaje(
 
 
 def test_actualizar_puntajes_por_tandas(
-    repo: RepoOportunidadesExternasSqlAlchemy, monkeypatch: pytest.MonkeyPatch
+    repo: RepoOportunidadesExternasSqlAlchemy, motor: Engine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(modulo_repo, "TANDA_CLAVES", 2)
     externas = [una_externa(id_externo=str(i)) for i in range(5)]
     repo.guardar([_puntuada(e) for e in externas])
     cero = puntuar_oportunidad(externas[0], un_criterios(palabras_excluidas=("software",)), AHORA)
+    selects: list[int] = []
 
-    assert repo.actualizar_puntajes({e.clave: cero for e in externas}) == 5
+    def contar(_conn, _cursor, sentencia, parametros, _contexto, _many):  # type: ignore[no-untyped-def]
+        if (
+            sentencia.lstrip().upper().startswith("SELECT")
+            and "oportunidades_externas" in sentencia
+        ):
+            selects.append(len(parametros) if isinstance(parametros, (list, tuple, dict)) else 0)
+
+    event.listen(motor, "before_cursor_execute", contar)
+    try:
+        assert repo.actualizar_puntajes({e.clave: cero for e in externas}) == 5
+    finally:
+        event.remove(motor, "before_cursor_execute", contar)
+    # 5 claves en tandas de 2 = 3 consultas, ninguna con más de 2 claves (Sourcery, PR #24).
+    assert len(selects) == 3
+    assert max(selects) <= 2
     assert {repo.obtener(e.clave).puntaje.total for e in externas} == {0}
     assert repo.actualizar_puntajes({}) == 0
+
+
+def test_listar_sin_limite_trae_todas(repo: RepoOportunidadesExternasSqlAlchemy) -> None:
+    repo.guardar([_puntuada(una_externa(id_externo=str(i))) for i in range(60)])
+    assert len(repo.listar(FiltroOportunidades())) == 50
+    assert len(repo.listar(FiltroOportunidades(limite=None))) == 60

@@ -63,13 +63,16 @@ class FuenteOportunidades(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class FiltroOportunidades:
-    """Criterios de listado de la bandeja de licitaciones. `limite` acota la respuesta."""
+    """Criterios de listado de la bandeja de licitaciones. `limite` acota la respuesta.
+
+    `limite=None` = todas (lo usa re-puntuar: un tope dejaría siempre fuera las de menor puntaje).
+    """
 
     min_puntaje: int = 0
     fuente: str | None = None
     incluir_descartadas: bool = False
     incluir_vencidas: bool = False
-    limite: int = 50
+    limite: int | None = 50
     # Solo las vistas por primera vez desde este momento (resumen diario), antes del límite.
     vistas_desde: datetime | None = None
 

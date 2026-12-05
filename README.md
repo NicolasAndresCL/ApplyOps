@@ -408,7 +408,7 @@ nuevo con Python 3.14 (el runner solo ve lo versionado):
 
 1. `ruff check` y `ruff format --check`.
 2. `mypy` estricto (con el plugin de Pydantic).
-3. `pytest` con cobertura mínima del **80 %**: hoy **1181 tests, 98 %**, en ~2 a 4 min según la carga de la máquina. En CI los de
+3. `pytest` con cobertura mínima del **80 %**: hoy **1186 tests, 98 %**, en ~2 a 4 min según la carga de la máquina. En CI los de
    integración corren contra **PostgreSQL 16** (`DATABASE_URL_TEST`); en local, contra SQLite si no está
    definida. El esquema de prueba se crea **con las migraciones**, y un test compara modelos y
    migraciones. Los de la UI usan el `User` simulado de NiceGUI hablando por `httpx.ASGITransport` con la

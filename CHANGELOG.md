@@ -41,6 +41,9 @@ nuevos. Dependabot deja de proponer saltos de Python solo en la imagen.
   configurar las dejaba con el puntaje de otros criterios mezclado en el ranking), y la API re-puntúa todo lo
   vigente al arrancar, que es cuando lee `oportunidades.yaml`. Solo se reescribe el puntaje de las que cambiaron:
   fechas, vencimiento y vínculo con el embudo quedan intactos. De paso, el componente «plazo» ya no envejece.
+  Re-puntuar recorre todas las vigentes (sin tope), corre al arrancar en segundo plano con reintentos si la base
+  aún no responde, y si falla al final de una recolección no la convierte en fallida. El título se puntúa sobre los
+  500 caracteres que se guardan, para que recolectar y re-puntuar vean el mismo texto.
 - `.dockerignore`: el perfil real (`busqueda.yaml`, `oportunidades.yaml`, `empresas_objetivo.yaml`) entraba en
   las imágenes construidas en local, aunque Compose lo monta aparte y la guía de Kubernetes enseñaba a subir esa
   imagen a un registro. Ahora solo entran los `*.example.yaml` de `perfil/` (también en subcarpetas) y ningún `.env`.

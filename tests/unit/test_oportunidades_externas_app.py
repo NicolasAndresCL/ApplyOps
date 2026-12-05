@@ -315,15 +315,48 @@ def test_re_puntuar_no_escribe_lo_que_no_cambio_ni_lo_vencido() -> None:
 
 
 def test_lo_que_trajo_el_ciclo_no_se_re_puntua_otra_vez() -> None:
+    # El reloj avanza 6 días por llamada: si el final del ciclo re-puntuara lo recién traído, su
+    # plazo (cierra en 10 días) habría cambiado y aparecería entre las re-puntuadas. Así el test
+    # falla si se ignora la exclusión, no solo si cambian los criterios (Sourcery, PR #24).
+    repo = _RepoQueAnota()
+    llamadas = iter(range(100))
+    reloj = lambda: AHORA + timedelta(days=6 * next(llamadas))  # noqa: E731
+    fuente = FuenteOportunidadesFalsa("mercadopublico", [una_externa(id_externo="nueva")])
+
+    RecolectarOportunidades([fuente], repo, un_criterios(), reloj=reloj).ejecutar()
+
+    assert repo.repuntuadas == [], "lo traído en el ciclo ya salió puntuado con ese día"
+
+
+def test_lo_que_no_trajo_el_ciclo_si_se_re_puntua_con_el_dia_que_avanzo() -> None:
     repo = _RepoQueAnota()
     _guardar_con(repo, una_externa(id_externo="vieja"))
-    repo.repuntuadas.clear()
-    nuevos = un_criterios(palabras_excluidas=("software",))
+    llamadas = iter(range(100))
+    reloj = lambda: AHORA + timedelta(days=6 * next(llamadas))  # noqa: E731
     fuente = FuenteOportunidadesFalsa("getonboard_freelance", [_gob()])
 
-    RecolectarOportunidades([fuente], repo, nuevos, reloj=lambda: AHORA).ejecutar()
+    RecolectarOportunidades([fuente], repo, un_criterios(), reloj=reloj).ejecutar()
 
     assert repo.repuntuadas == [{"mercadopublico:vieja"}]
+
+
+def test_si_re_puntuar_falla_la_recoleccion_igual_informa_lo_guardado(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    class RepoQueFallaAlListar(RepoOportunidadesEnMemoria):
+        def listar(self, filtro):  # type: ignore[no-untyped-def]
+            raise ConnectionError("se cortó la base justo después de guardar")
+
+    repo = RepoQueFallaAlListar()
+    fuente = FuenteOportunidadesFalsa("mercadopublico", [una_externa()])
+    recolector = RecolectarOportunidades([fuente], repo, un_criterios(), reloj=lambda: AHORA)
+
+    with caplog.at_level(logging.WARNING):
+        resumen = recolector.ejecutar()
+
+    assert (resumen.resultados[0].estado, resumen.total_nuevas) == ("ok", 1)
+    assert "mercadopublico:1000-1-LE26" in repo.filas, "lo de la fuente quedó guardado"
+    assert "No se pudo re-puntuar al final de la recolección" in caplog.text
 
 
 def test_re_puntuar_respeta_el_candado_de_la_recoleccion() -> None:

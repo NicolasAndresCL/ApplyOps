@@ -78,9 +78,6 @@ CANAL_POR_FUENTE = {
     FUENTE_MERCADO_PUBLICO: Canal.MERCADO_PUBLICO,
 }
 RUBRO_SECTOR_PUBLICO = "Sector público"
-# Cuántas vigentes se re-puntúan por ciclo. La bandeja tiene decenas o cientos; si algún día pasa
-# de esto, se re-puntúan las de mayor puntaje y se avisa en el log.
-TOPE_REPUNTUAR = 10_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -157,7 +154,7 @@ class RecolectarOportunidades:
             inicio = self._reloj()
             self._traidas_en_el_ciclo = set()
             resultados = tuple(self._recolectar_fuente(f) for f in self._fuentes)
-            repuntuadas = self._repuntuar_vigentes(excepto=self._traidas_en_el_ciclo)
+            repuntuadas = self._repuntuar_sin_tumbar_el_ciclo()
             resumen = ResumenRecoleccionOportunidades(
                 inicio=inicio, fin=self._reloj(), resultados=resultados
             )
@@ -192,20 +189,26 @@ class RecolectarOportunidades:
         logger.info("Oportunidades re-puntuadas", extra={"repuntuadas": repuntuadas})
         return repuntuadas
 
+    def _repuntuar_sin_tumbar_el_ciclo(self) -> int | None:
+        """Re-puntúa al final del ciclo. Si falla, lo ya guardado de cada fuente sigue valiendo.
+
+        Un error de base aquí no convierte en fallida una recolección cuyas fuentes ya se
+        guardaron (Sourcery, PR #24): se avisa y el próximo ciclo o arranque lo vuelve a intentar.
+        """
+        try:
+            return self._repuntuar_vigentes(excepto=self._traidas_en_el_ciclo)
+        except Exception:
+            logger.warning("No se pudo re-puntuar al final de la recolección", exc_info=True)
+            return None
+
     def _repuntuar_vigentes(self, excepto: frozenset[str] | set[str]) -> int:
         """Re-puntúa las vigentes (descartadas incluidas) que no están en `excepto`.
 
         Solo escribe las que cambiaron. Las de `excepto` se acaban de puntuar en este ciclo.
         """
         ahora = self._reloj()
-        vigentes = self._repo.listar(
-            FiltroOportunidades(incluir_descartadas=True, limite=TOPE_REPUNTUAR)
-        )
-        if len(vigentes) == TOPE_REPUNTUAR:
-            logger.warning(
-                "Re-puntuar: se alcanzó el tope; las de menor puntaje quedan como estaban",
-                extra={"tope": TOPE_REPUNTUAR},
-            )
+        # Sin tope: con uno, las de menor puntaje quedarían fuera en todos los ciclos.
+        vigentes = self._repo.listar(FiltroOportunidades(incluir_descartadas=True, limite=None))
         cambiados: dict[str, PuntajeOportunidad] = {}
         for guardada in vigentes:
             clave = guardada.oportunidad.clave
