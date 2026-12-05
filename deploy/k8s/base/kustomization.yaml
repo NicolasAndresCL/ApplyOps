@@ -18,13 +18,13 @@ labels:
   - pairs:
       app.kubernetes.io/part-of: applyops
       app.kubernetes.io/managed-by: kustomize
-      app.kubernetes.io/version: "0.14.0"
+      app.kubernetes.io/version: "0.14.1"
     includeSelectors: false
 
 # Un solo lugar para la versión de la imagen. Nunca `latest`. Los overlays pueden cambiar newName.
 images:
   - name: applyops
-    newTag: "0.14.0"
+    newTag: "0.14.1"
 
 configMapGenerator:
   - name: applyops-api-config

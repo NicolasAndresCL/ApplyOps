@@ -17,4 +17,4 @@ verifica que coincida con pyproject, README, CHANGELOG y la imagen de Kubernetes
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
 
-__version__ = "0.14.0"
+__version__ = "0.14.1"
