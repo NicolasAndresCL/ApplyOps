@@ -4,7 +4,11 @@ Cada línea es un objeto JSON con nivel, logger, mensaje, `correlation_id` y
 los campos de `extra=`. Así una recolección o una request se siguen de punta a
 punta filtrando por un solo id, y los logs se pueden consultar sin regex.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-11-25
+Desde la 0.12.0 los loggers de uvicorn pasan por el mismo handler JSON (antes escribían texto
+plano) y el access log de uvicorn queda en WARNING: el de ApplyOps (`applyops.acceso`, en
+`observabilidad.py`) lo reemplaza con la ruta, la duración y el `correlation_id`.
+
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-04
 """
 
 from __future__ import annotations
@@ -16,6 +20,8 @@ import uuid
 from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Any
+
+LOGGERS_UVICORN = ("uvicorn", "uvicorn.error", "uvicorn.access")
 
 correlation_id: ContextVar[str] = ContextVar("correlation_id", default="-")
 
@@ -56,3 +62,10 @@ def configurar_logs(nivel: str) -> None:
     raiz.setLevel(nivel.upper())
     # httpx loguea cada request en INFO: ruido que tapa los logs propios.
     logging.getLogger("httpx").setLevel(logging.WARNING)
+    # uvicorn configura sus loggers con handlers propios en texto plano: que suban al raíz (JSON).
+    for nombre in LOGGERS_UVICORN:
+        logger_uvicorn = logging.getLogger(nombre)
+        logger_uvicorn.handlers[:] = []
+        logger_uvicorn.propagate = True
+    # Su access log duplica el propio y no trae correlation_id (el entrypoint además lo apaga).
+    logging.getLogger("uvicorn.access").setLevel(logging.WARNING)

@@ -12,9 +12,10 @@ contratos de mantención (inválido, no encontrado, duplicado y oportunidad no g
 encontrado y el interno de redacción no disponible, que dispara el respaldo a plantilla) y desde
 la 0.10.0 los de las oportunidades externas (licitaciones y freelance: no encontrada, ya llevada
 al embudo, recolección en curso y criterios inválidos) y desde la 0.11.0 el de las empresas objetivo
-inválidas (`perfil/empresas_objetivo.yaml` mal escrito).
+inválidas (`perfil/empresas_objetivo.yaml` mal escrito) y desde la 0.12.0 el del resumen diario con
+parámetros fuera de rango.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-04
 """
 
 from __future__ import annotations
@@ -283,3 +284,9 @@ class OportunidadNoGanadaError(ApplyOpsError):
         )
         self.oportunidad_id = oportunidad_id
         self.etapa = etapa
+
+
+class AvisoInvalidoError(ApplyOpsError):
+    """El resumen diario se pidió con una ventana, un tope o un puntaje mínimo fuera de rango."""
+
+    codigo = "aviso_invalido"

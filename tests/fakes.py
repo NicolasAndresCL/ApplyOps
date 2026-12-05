@@ -11,9 +11,10 @@ generador de PDF falsos y el repositorio en memoria de los documentos. Desde la 
 criterios y las fuentes de oportunidades de prueba (`un_criterios`, `una_externa`,
 `FuenteOportunidadesFalsa`, `FuenteOportunidadesCaida`) y el repositorio en memoria de la bandeja.
 Desde la 0.11.0 el repositorio de ofertas implementa `otras_del_grupo` (deduplicación) y hay un
-reloj manual (`RelojManual`) para probar el circuit breaker.
+reloj manual (`RelojManual`) para probar el circuit breaker. Desde la 0.12.0 el contenedor de prueba
+arma también el resumen diario (`ResumirDia`) sobre los mismos fakes.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-04
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from typing import Any
 
 from applyops.adapters.inbound.api.contenedor import Contenedor
 from applyops.adapters.outbound.catalogo_yaml import cargar_catalogo
+from applyops.application.avisos import ResumirDia
 from applyops.application.consultar import ConsultarOfertas
 from applyops.application.documentos import GenerarDocumentos
 from applyops.application.postulaciones import SeguirPostulaciones
@@ -206,20 +208,23 @@ def contenedor_de_prueba(
     gestionar_embudo = GestionarEmbudo(
         embudo, reloj=lambda: AHORA, generar_id=ids_secuenciales(), repo_contratos=contratos
     )
+    consultar = ConsultarOfertas(repo, reloj=lambda: AHORA)
+    seguir = SeguirPostulaciones(
+        postulaciones,
+        repo,
+        reloj=lambda: AHORA,
+        generar_id=ids_secuenciales("po"),
+        repo_documentos=documentos,
+    )
+    consultar_oportunidades = ConsultarOportunidades(externas, reloj=lambda: AHORA)
     return Contenedor(
         recolectar=recolectar or RecolectarOfertas(fuentes, repo, perfil, reloj=lambda: AHORA),
-        consultar=ConsultarOfertas(repo, reloj=lambda: AHORA),
+        consultar=consultar,
         registrar=RegistrarOfertaManual(repo, perfil, reloj=lambda: AHORA),
         repo=repo,
         embudo=gestionar_embudo,
         cotizador=Cotizador(catalogo, embudo, reloj=lambda: AHORA),
-        postulaciones=SeguirPostulaciones(
-            postulaciones,
-            repo,
-            reloj=lambda: AHORA,
-            generar_id=ids_secuenciales("po"),
-            repo_documentos=documentos,
-        ),
+        postulaciones=seguir,
         contratos=GestionarContratos(
             contratos, embudo, catalogo, reloj=lambda: AHORA, generar_id=ids_secuenciales("ct")
         ),
@@ -239,8 +244,9 @@ def contenedor_de_prueba(
             criterios_oportunidades or un_criterios(),
             reloj=lambda: AHORA,
         ),
-        consultar_oportunidades=ConsultarOportunidades(externas, reloj=lambda: AHORA),
+        consultar_oportunidades=consultar_oportunidades,
         llevar_al_embudo=LlevarAlEmbudo(externas, gestionar_embudo),
+        resumir_dia=ResumirDia(consultar, consultar_oportunidades, seguir, reloj=lambda: AHORA),
     )
 
 
