@@ -6,6 +6,28 @@ Todos los cambios relevantes de ApplyOps. Formato
 
 ## [Sin publicar]
 
+## [0.13.0] — 2026-12-05
+
+Infraestructura como código para el hito 6 ([ADR 0010](docs/adr/0010-infraestructura-como-codigo.md)): el despliegue
+en Kubernetes probado en un k3s real, la protección de `main` en Terraform y el pipeline en Jenkins. En la app, tres
+correcciones (orden de las licitaciones empatadas, regiones remotas que incluyen a Chile y tests de UI estables con
+carga). Compose sigue siendo el entorno local.
+
+### Añadido
+- (minor) **Despliegue en Kubernetes** (`deploy/k8s/`, Kustomize): base con PostgreSQL (StatefulSet), API y UI, más
+  overlays `local` (k3s en Docker) y `vps` (k3s del VPS: Ingress de Traefik con TLS, `API_EXIGIR_TOKEN=true`, perfil
+  real como Secret creado fuera de git). Una réplica con `Recreate` porque las migraciones corren al arrancar;
+  probes `/health` y `/ready`, PSA `restricted`, no-root, raíz de solo lectura y NetworkPolicy de mínimo acceso.
+  `scripts/k8s_probar.sh` lo prueba de punta a punta en un k3s efímero y lo borra al terminar.
+- (minor) **Protección de `main` en Terraform** (`infra/terraform/github/`): un ruleset con PR obligatorio, los 4
+  checks del CI emitidos por GitHub Actions, solo squash, sin force-push ni borrado, y salida de emergencia del admin
+  solo vía PR. Se aplica a mano con el token del dueño (guía en su README).
+- (minor) **Pipeline Jenkins** (`Jenkinsfile`) equivalente al CI, con agentes Docker efímeros, y un controller local
+  reproducible en `infra/jenkins/` (JCasC, plugins con versión fijada, puerto 8090).
+- (patch) **Job de CI «Infraestructura como código»**: `kustomize` + `kubeconform -strict` de los dos overlays y
+  `terraform fmt`/`validate`/`tflint`, en paralelo con el lint.
+- (patch) `tests/test_version.py` también exige que Kubernetes despliegue la imagen de la versión actual.
+
 ### Corregido
 - (patch) **Tests de UI estables con la máquina ocupada**: `should_see` espera hasta ~3 s (antes 0,3 s) a que la vista
   se repinte tras una llamada a la API. `test_cerrar_con_motivo_y_seguir_anotando` fallaba ~2 de 5 corridas con builds

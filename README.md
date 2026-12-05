@@ -1,13 +1,13 @@
 # ApplyOps — búsqueda de trabajo continua, dirigida y con el clic final humano
 
 [![CI](https://github.com/NicolasAndresCL/ApplyOps/actions/workflows/ci.yml/badge.svg)](https://github.com/NicolasAndresCL/ApplyOps/actions/workflows/ci.yml)
-![Versión](https://img.shields.io/badge/versi%C3%B3n-0.12.0-blue)
+![Versión](https://img.shields.io/badge/versi%C3%B3n-0.13.0-blue)
 ![Python](https://img.shields.io/badge/python-3.14-3776AB)
 
 | | |
 |---|---|
-| **Versión** | 0.12.0 |
-| **Fecha** | 4 de diciembre de 2026 |
+| **Versión** | 0.13.0 |
+| **Fecha** | 5 de diciembre de 2026 |
 | **Autor** | [Nicolás Andrés Cano Leal](#autor) |
 
 ApplyOps automatiza **lo que conviene automatizar** de una búsqueda de trabajo: **recolectar ofertas**
@@ -46,7 +46,7 @@ anota lo que hiciste y la propuesta la envías tú
 | 3 | CV y carta adaptados (plantilla + Claude, sin inventar hechos) → PDF | ✅ 0.9.0 |
 | 4 | Seguimiento: estados, historial, recordatorios, resumen semanal | ✅ 0.7.0 |
 | 5 | Más fuentes (Remotive, Himalayas) y ATS de empresas objetivo, deduplicación, circuit breaker | ✅ 0.11.0 |
-| 6 | Despliegue en el VPS. Lado de la app (token, límites de frecuencia, `/metrics`, access log JSON, drenaje al apagar, `GET /avisos/diario` para n8n) ✅ 0.12.0; falta Traefik, respaldos y el flujo de n8n en el VPS | ⏳ |
+| 6 | Despliegue en el VPS. Lado de la app (token, límites de frecuencia, `/metrics`, access log JSON, drenaje al apagar, `GET /avisos/diario` para n8n) ✅ 0.12.0; manifiestos de Kubernetes (k3s), protección de `main` en Terraform y pipeline Jenkins ✅ 0.13.0; falta el VPS (RAM), respaldos programados y el flujo de n8n | ⏳ |
 | S | Servicios: embudo de prospectos (✅ 0.5.0), cotizador (✅ 0.6.0), contratos, MRR y panel (✅ 0.8.0), fuentes de oportunidades con puntaje (✅ 0.10.0), sin contacto automatizado ([ADR 0003](docs/adr/0003-embudo-comercial-sin-contacto-automatizado.md)) | ⏳ |
 
 ## Arquitectura
@@ -120,9 +120,13 @@ ApplyOps/
 ├── migrations/                  # Alembic; la URL sale de DATABASE_URL, nunca del .ini
 ├── perfil/                      # busqueda, perfil (CV), catalogo_servicios, oportunidades y empresas_objetivo: .example versionados; los reales no
 ├── assets/temas/                # imágenes de los personajes: NO versionadas (derechos de autor)
-├── scripts/                     # ci_local.ps1 (clon del CI) · importar_temas_jaime.ps1
+├── scripts/                     # ci_local.ps1 (clon del CI) · importar_temas_jaime.ps1 · k8s_probar.sh (k3s efímero)
+├── deploy/k8s/                  # Kustomize: base + overlays local (k3s en Docker) y vps; ver su README
+├── infra/terraform/github/      # ruleset de `main` como código (PR + checks + squash); ver su README
+├── infra/jenkins/               # controller Jenkins reproducible (JCasC, plugins fijados) para el Jenkinsfile
+├── Jenkinsfile                  # mismo pipeline que el CI de Actions, con agentes Docker efímeros
 ├── tests/{unit,integration,ui}  # ui: NiceGUI simulado contra la API real sobre fakes
-├── docs/adr/                    # 0001 fuentes legítimas y clic humano · 0002 scoring explicable · 0003 embudo sin contacto automatizado · 0004 seguimiento de postulaciones · 0005 contratos y MRR · 0006 CV y carta con hechos verificables · 0007 fuentes de oportunidades y scoring · 0008 más fuentes y dedupe · 0009 exponer la API
+├── docs/adr/                    # 0001 fuentes legítimas y clic humano · 0002 scoring explicable · 0003 embudo sin contacto automatizado · 0004 seguimiento de postulaciones · 0005 contratos y MRR · 0006 CV y carta con hechos verificables · 0007 fuentes de oportunidades y scoring · 0008 más fuentes y dedupe · 0009 exponer la API · 0010 infraestructura como código
 ├── docs/runbooks/               # fuente-sin-datos · api-rechaza-peticiones (401/429)
 ├── Dockerfile                   # multi-stage, no-root, HEALTHCHECK a /health
 └── docker-compose.yml           # api + PostgreSQL 16 con healthcheck; migra al arrancar
@@ -154,6 +158,19 @@ Abre <http://127.0.0.1:8080> y pulsa **Recolectar ahora**. El contenedor de la A
 
 `docker compose down` baja el stack y **conserva** la base de datos; `docker compose down -v`
 **la borra**.
+
+## Desplegar en Kubernetes, Terraform y Jenkins
+
+Compose sigue siendo la forma de trabajar en local. Para el VPS y para CI hay tres piezas más
+([ADR 0010](docs/adr/0010-infraestructura-como-codigo.md)), cada una con su guía paso a paso:
+
+| Pieza | Qué hace | Cómo se verifica | Guía |
+|---|---|---|---|
+| **Kubernetes** (`deploy/k8s/`) | Kustomize con base y overlays `local` (k3s en Docker) y `vps` (k3s del VPS, Traefik, TLS, `API_EXIGIR_TOKEN=true`). Una réplica con `Recreate` (las migraciones corren al arrancar), probes `/health` y `/ready`, PSA `restricted`, no-root, raíz de solo lectura y NetworkPolicy que solo abre Traefik→UI→API→PostgreSQL. | `bash scripts/k8s_probar.sh` levanta un k3s efímero, despliega, prueba `/health`, `/ready`, el token, la UI y las NetworkPolicy, y lo borra todo. En CI: `kustomize` + `kubeconform -strict`. | [deploy/k8s/README.md](deploy/k8s/README.md) |
+| **Terraform** (`infra/terraform/github/`) | El ruleset de `main`: solo por PR, los 4 checks del CI emitidos por GitHub Actions, solo squash, sin force-push ni borrado; el admin puede saltárselo solo vía PR. | CI: `fmt -check`, `validate` y `tflint`. El `plan` y el `apply` los corre el dueño con su token. | [infra/terraform/github/README.md](infra/terraform/github/README.md) |
+| **Jenkins** (`Jenkinsfile`, `infra/jenkins/`) | El mismo pipeline que Actions (lint → tests con PostgreSQL → imagen arranca → infraestructura), con agentes Docker efímeros, en un controller local reproducible (JCasC, plugins fijados). | Linter declarativo y builds reales en el controller local (`127.0.0.1:8090`). | [infra/jenkins/README.md](infra/jenkins/README.md) |
+
+GitHub Actions sigue siendo el CI que decide el merge; Jenkins es la paridad self-hosted.
 
 ## Correr en local sin Docker
 
@@ -384,13 +401,18 @@ nuevo con Python 3.14 (el runner solo ve lo versionado):
 
 1. `ruff check` y `ruff format --check`.
 2. `mypy` estricto (con el plugin de Pydantic).
-3. `pytest` con cobertura mínima del **80 %**: hoy **1156 tests, 98 %**, en ~110 s. En CI los de
+3. `pytest` con cobertura mínima del **80 %**: hoy **1166 tests, 98 %**, en ~2 a 4 min según la carga de la máquina. En CI los de
    integración corren contra **PostgreSQL 16** (`DATABASE_URL_TEST`); en local, contra SQLite si no está
    definida. El esquema de prueba se crea **con las migraciones**, y un test compara modelos y
    migraciones. Los de la UI usan el `User` simulado de NiceGUI hablando por `httpx.ASGITransport` con la
    **API real** montada sobre fakes: prueban el contrato UI → HTTP → API sin red.
 4. Con `-ConDocker`: `docker compose up --wait` en un proyecto y puertos propios (UI incluida),
    `/health` en 200, la UI responde y `down -v`.
+
+El CI de Actions suma el job **«Infraestructura como código»**, en paralelo con el lint: renderiza los dos
+overlays de Kubernetes y los valida con `kubeconform -strict` contra la API 1.34, y pasa `terraform fmt -check`,
+`validate` y `tflint`. El despliegue real en k3s se prueba con `scripts/k8s_probar.sh` (no corre en CI: un clúster
+por PR sería lento y no aporta más que el render validado).
 
 Prueba punta a punta del 2026-11-25 contra la API real: **239 ofertas** recolectadas en ~7 s, segunda
 corrida con **0 nuevas** (idempotente).
@@ -452,6 +474,11 @@ corrida con **0 nuevas** (idempotente).
   error) y un access log JSON con `correlation_id` en vez del de uvicorn. Al apagar, la recolección en curso termina
   antes de cerrar el cliente HTTP y la base. El aviso diario lo **lee** n8n (`GET /avisos/diario`) y lo manda él: la
   app sigue sin contactar a nadie.
+- **Infraestructura como código, sin cambiar la app** ([ADR 0010](docs/adr/0010-infraestructura-como-codigo.md)):
+  Kubernetes con Kustomize (sin Helm: un solo despliegue y overlays legibles), una réplica hasta que guardar y
+  vencer sean seguros entre procesos, y el perfil real como Secret creado fuera de git. La protección de `main`
+  vive en Terraform (ruleset, estado local como excepción documentada: un solo operador y sin secretos en el
+  estado). Jenkins replica el CI para practicar un pipeline self-hosted; Actions sigue mandando.
 - **Hexagonal desde el día uno.** Cada fuente es un adaptador detrás del mismo puerto: agregar una no
   toca el scoring ni la API, y los casos de uso se testean con fakes, sin red.
 
@@ -464,4 +491,4 @@ Backend Engineer → SRE | Python · Django · Kubernetes · Terraform · CI/CD
 - Portafolio: [nicolasandrescl.github.io](https://nicolasandrescl.github.io/)
 - Correo: [nicolas.cano.leal@gmail.com](mailto:nicolas.cano.leal@gmail.com)
 
-ApplyOps v0.12.0 · 4 de diciembre de 2026
+ApplyOps v0.13.0 · 5 de diciembre de 2026
