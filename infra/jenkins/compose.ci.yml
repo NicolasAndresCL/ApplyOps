@@ -1,0 +1,16 @@
+# Override SOLO para el pipeline Jenkins (etapa «Imagen»): se usa con
+#   docker compose -p applyops-ci-<n> -f docker-compose.yml -f infra/jenkins/compose.ci.yml ...
+# Dos razones, ambas por correr con el socket de Docker del host:
+#  1. Los bind mounts relativos (./perfil, ./assets/temas) se resolverían en la VM de Docker, no en el
+#     workspace del controller: llegarían vacíos y taparían el perfil que ya trae la imagen. Se quitan.
+#  2. Sin puertos publicados no hay choque posible con el stack de desarrollo (8000/8080/5433); la
+#     prueba de humo entra por la red interna del proyecto, no por localhost.
+services:
+  db:
+    ports: !reset []
+  api:
+    ports: !reset []
+    volumes: !reset []
+  ui:
+    ports: !reset []
+    volumes: !reset []

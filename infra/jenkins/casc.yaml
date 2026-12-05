@@ -1,0 +1,37 @@
+# Jenkins Configuration as Code: todo lo que antes se hacía a clics.
+# Los valores ${...} salen de variables de entorno del contenedor (infra/jenkins/.env).
+jenkins:
+  systemMessage: "Controller local de ApplyOps (reproducible desde infra/jenkins)."
+  # 2 ejecutores en el controller: solo ORQUESTAN (lanzan los contenedores-agente y el compose).
+  # El trabajo real corre en contenedores efímeros. Con un agente dedicado, esto pasaría a 0.
+  numExecutors: 2
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: "${JENKINS_ADMIN_ID:-admin}"
+          password: "${JENKINS_ADMIN_PASSWORD}"
+  authorizationStrategy: loggedInUsersCanDoAnything
+
+unclassified:
+  location:
+    url: "http://localhost:8090/"
+
+jobs:
+  - script: >
+      pipelineJob('applyops') {
+        description('Pipeline equivalente al CI de GitHub Actions (lee el Jenkinsfile del repo).')
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote { url('${JENKINS_REPO_URL:-file:///repo-local}') }
+                branches('${JENKINS_REPO_RAMA:-*/main}')
+              }
+            }
+            scriptPath('Jenkinsfile')
+            // Checkout ligero: solo se lee el Jenkinsfile, sin clonar todo dos veces.
+            lightweight(true)
+          }
+        }
+      }
