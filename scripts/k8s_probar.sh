@@ -207,9 +207,14 @@ for i in $(seq 1 20); do
   c="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PUERTO_INGRESS}/")"; [ "$c" = 401 ] && break; sleep 2
 done
 [ "$c" = 401 ] && ok "UI con basic auth: sin credenciales = 401" || mal "UI con basic auth: sin credenciales = $c (esperado 401)"
-c="$(curl -s -o /dev/null -w '%{http_code}' -u "prueba:$clave_ui" "http://127.0.0.1:${PUERTO_INGRESS}/")"
+# Las credenciales van por la config de curl en stdin (-K -), no con -u: así no quedan en la línea de
+# comandos (visible en `ps`) y los escáneres de secretos no confunden la clave aleatoria con una real.
+codigo_ui_con() {
+  printf 'user = "%s"\n' "$1" | curl -s -o /dev/null -w '%{http_code}' -K - "http://127.0.0.1:${PUERTO_INGRESS}/"
+}
+c="$(codigo_ui_con "prueba:$clave_ui")"
 [ "$c" = 200 ] && ok "UI con basic auth: con credenciales = 200" || mal "UI con basic auth: con credenciales = $c"
-c="$(curl -s -o /dev/null -w '%{http_code}' -u "prueba:otra-clave" "http://127.0.0.1:${PUERTO_INGRESS}/")"
+c="$(codigo_ui_con "prueba:$(secreto_hex)")"
 [ "$c" = 401 ] && ok "UI con basic auth: clave errónea = 401" || mal "UI con basic auth: clave errónea = $c"
 
 paso "Resultado"
