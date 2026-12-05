@@ -6,6 +6,12 @@ Todos los cambios relevantes de ApplyOps. Formato
 
 ## [Sin publicar]
 
+## [0.14.0] — 2026-12-05
+
+La imagen de la app se publica sola con cada tag en GHCR, verificada y sin datos personales: el despliegue en el VPS
+ya tiene de dónde bajarla. El puntaje de licitaciones pasa a mirar el título y deja de mezclar puntajes viejos con
+nuevos. Dependabot deja de proponer saltos de Python solo en la imagen.
+
 ### Añadido
 
 - Workflow `imagen.yml`: al empujar el tag `vX.Y.Z` publica `ghcr.io/nicolasandrescl/applyops:X.Y.Z` (la versión
