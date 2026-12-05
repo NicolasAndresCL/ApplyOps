@@ -1,0 +1,250 @@
+# Tests de las alertas: `promtool test rules alertas_test.yml` (CI, job «Infraestructura como código»).
+# Cada alerta tiene al menos un caso que dispara y uno que NO (dato sano, fuente deshabilitada, poco
+# tráfico): una regla que dispara siempre pasaría un test que solo mira el caso positivo.
+#
+# Las series van cada 1 m: con muestras más espaciadas, la ventana de 5 m de Prometheus las daría
+# por desaparecidas entre muestra y muestra. `time()` parte en 0 en cada grupo.
+#
+# Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
+rule_files:
+  - alertas.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: API caída y sin métricas
+    interval: 1m
+    input_series:
+      - series: 'up{job="applyops", instance="api:8000"}'
+        values: "1 1 0x15"
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: ApplyOpsCaida
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: ApplyOpsCaida
+        exp_alerts:
+          - exp_labels:
+              severidad: critica
+              job: applyops
+              instance: api:8000
+            exp_annotations:
+              summary: "La API de ApplyOps no responde a Prometheus"
+              description: "api:8000 lleva 5 minutos sin contestar /metrics."
+              runbook_url: "https://github.com/NicolasAndresCL/ApplyOps/blob/main/docs/runbooks/api-caida.md"
+      - eval_time: 10m
+        alertname: ApplyOpsSinMetricas
+        exp_alerts: []
+
+  - name: Prometheus no raspa el job
+    interval: 1m
+    input_series:
+      - series: 'up{job="otro", instance="x:9100"}'
+        values: "1x30"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: ApplyOpsSinMetricas
+        exp_alerts:
+          - exp_labels:
+              severidad: critica
+              job: applyops
+            exp_annotations:
+              summary: "Prometheus no tiene el job applyops"
+              description: "No hay ninguna serie up{job=\"applyops\"}: revisa scrape_configs y el token."
+              runbook_url: "https://github.com/NicolasAndresCL/ApplyOps/blob/main/docs/runbooks/api-caida.md"
+
+  - name: Errores 5xx sobre el umbral
+    interval: 1m
+    input_series:
+      # 10 respuestas 200 y 1 respuesta 500 por minuto: 1/11 ≈ 9 % de 5xx.
+      - series: 'applyops_http_peticiones_total{job="applyops", instance="api:8000", metodo="GET", ruta="/ofertas", estado="200"}'
+        values: "0+10x60"
+      - series: 'applyops_http_peticiones_total{job="applyops", instance="api:8000", metodo="GET", ruta="/ofertas", estado="500"}'
+        values: "0+1x60"
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: ApplyOpsErrores5xx
+        exp_alerts:
+          - exp_labels:
+              severidad: critica
+            exp_annotations:
+              summary: "ApplyOps responde con errores 5xx"
+              description: "9.091% de las respuestas son 5xx en los últimos 15 min."
+              runbook_url: "https://github.com/NicolasAndresCL/ApplyOps/blob/main/docs/runbooks/api-errores-5xx.md"
+
+  - name: Un solo 500 con poco tráfico no alerta
+    interval: 1m
+    input_series:
+      # 2 peticiones y un único 500 en la hora: 33 % de 5xx, pero es un error suelto.
+      - series: 'applyops_http_peticiones_total{job="applyops", instance="api:8000", metodo="GET", ruta="/ofertas", estado="200"}'
+        values: "0x10 1x10 2x40"
+      - series: 'applyops_http_peticiones_total{job="applyops", instance="api:8000", metodo="GET", ruta="/ofertas", estado="500"}'
+        values: "0x20 1x40"
+    alert_rule_test:
+      # A los 33 m el 500 (minuto 21) sigue en la ventana de 15 m y lleva más de 10 m sobre el 5 %:
+      # sin el mínimo de 3 errores, la alerta estaría disparando aquí.
+      - eval_time: 33m
+        alertname: ApplyOpsErrores5xx
+        exp_alerts: []
+
+  - name: Dato viejo solo en fuentes habilitadas
+    interval: 1m
+    input_series:
+      # getonboard: último ciclo en t=0, nunca más. remotive: ciclo cada minuto (al día).
+      # himalayas: vieja pero deshabilitada (no debe alertar).
+      - series: 'applyops_fuente_ultimo_ciclo_timestamp_seconds{job="applyops", instance="api:8000", tipo="ofertas", fuente="getonboard"}'
+        values: "0x1600"
+      - series: 'applyops_fuente_habilitada{job="applyops", instance="api:8000", tipo="ofertas", fuente="getonboard"}'
+        values: "1x1600"
+      - series: 'applyops_fuente_ultimo_ciclo_timestamp_seconds{job="applyops", instance="api:8000", tipo="ofertas", fuente="remotive"}'
+        values: "0+60x1600"
+      - series: 'applyops_fuente_habilitada{job="applyops", instance="api:8000", tipo="ofertas", fuente="remotive"}'
+        values: "1x1600"
+      - series: 'applyops_fuente_ultimo_ciclo_timestamp_seconds{job="applyops", instance="api:8000", tipo="ofertas", fuente="himalayas"}'
+        values: "0x1600"
+      - series: 'applyops_fuente_habilitada{job="applyops", instance="api:8000", tipo="ofertas", fuente="himalayas"}'
+        values: "0x1600"
+    alert_rule_test:
+      - eval_time: 24h10m
+        alertname: ApplyOpsFuenteDatoViejo
+        exp_alerts: []
+      - eval_time: 25h
+        alertname: ApplyOpsFuenteDatoViejo
+        exp_alerts:
+          - exp_labels:
+              severidad: aviso
+              job: applyops
+              instance: api:8000
+              tipo: ofertas
+              fuente: getonboard
+            exp_annotations:
+              summary: "La fuente getonboard (ofertas) no recolecta hace más de 24 h"
+              description: "Último ciclo hace 1d 1h 0m 0s."
+              runbook_url: "https://github.com/NicolasAndresCL/ApplyOps/blob/main/docs/runbooks/fuente-sin-datos.md"
+
+  - name: Fuente habilitada que nunca corrió
+    interval: 1m
+    input_series:
+      - series: 'applyops_fuente_habilitada{job="applyops", instance="api:8000", tipo="oportunidades", fuente="getonboard_freelance"}'
+        values: "1x1600"
+      # Esta sí corrió: tiene timestamp.
+      - series: 'applyops_fuente_habilitada{job="applyops", instance="api:8000", tipo="ofertas", fuente="getonboard"}'
+        values: "1x1600"
+      - series: 'applyops_fuente_ultimo_ciclo_timestamp_seconds{job="applyops", instance="api:8000", tipo="ofertas", fuente="getonboard"}'
+        values: "0+60x1600"
+    alert_rule_test:
+      - eval_time: 24h
+        alertname: ApplyOpsFuenteNuncaCorrio
+        exp_alerts: []
+      - eval_time: 26h
+        alertname: ApplyOpsFuenteNuncaCorrio
+        exp_alerts:
+          - exp_labels:
+              severidad: aviso
+              job: applyops
+              instance: api:8000
+              tipo: oportunidades
+              fuente: getonboard_freelance
+            exp_annotations:
+              summary: "La fuente getonboard_freelance (oportunidades) no ha corrido desde que arrancó la API"
+              description: "¿Intervalo en 0? Ofertas: RECOLECCION_INTERVALO_HORAS; oportunidades: RECOLECCION_OPORTUNIDADES_INTERVALO_HORAS. Sin recolección programada nada corre solo."
+              runbook_url: "https://github.com/NicolasAndresCL/ApplyOps/blob/main/docs/runbooks/fuente-sin-datos.md"
+
+  - name: Fuente con error sostenido y circuito abierto
+    interval: 1m
+    input_series:
+      - series: 'applyops_fuente_ultimo_ciclo_con_error{job="applyops", instance="api:8000", tipo="ofertas", fuente="himalayas"}'
+        values: "1x800"
+      # Un error que se recupera a las 6 h no alerta.
+      - series: 'applyops_fuente_ultimo_ciclo_con_error{job="applyops", instance="api:8000", tipo="ofertas", fuente="remotive"}'
+        values: "1x360 0x440"
+      # Una sana todo el rato: el «exp_alerts» exacto de las 13 h exige que no dispare.
+      - series: 'applyops_fuente_ultimo_ciclo_con_error{job="applyops", instance="api:8000", tipo="ofertas", fuente="getonboard"}'
+        values: "0x800"
+      # El breaker real: abierto 30 min (enfriamiento) y de vuelta a 0. Remotive: un parpadeo de 5 min.
+      - series: 'applyops_fuente_circuito_abierto{job="applyops", instance="api:8000", tipo="ofertas", fuente="himalayas"}'
+        values: "1x30 0x200"
+      - series: 'applyops_fuente_circuito_abierto{job="applyops", instance="api:8000", tipo="ofertas", fuente="remotive"}'
+        values: "1x5 0x200"
+    alert_rule_test:
+      # A las 6 h remotive aún falla y himalayas también, pero ninguna lleva 12 h.
+      - eval_time: 6h
+        alertname: ApplyOpsFuenteConError
+        exp_alerts: []
+      - eval_time: 13h
+        alertname: ApplyOpsFuenteConError
+        exp_alerts:
+          - exp_labels:
+              severidad: aviso
+              job: applyops
+              instance: api:8000
+              tipo: ofertas
+              fuente: himalayas
+            exp_annotations:
+              summary: "La fuente himalayas (ofertas) falla hace 12 h"
+              description: "Sus ofertas no vencen mientras falle: la bandeja puede mostrar ofertas cerradas."
+              runbook_url: "https://github.com/NicolasAndresCL/ApplyOps/blob/main/docs/runbooks/fuente-sin-datos.md"
+      - eval_time: 5m
+        alertname: ApplyOpsCircuitoAbierto
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: ApplyOpsCircuitoAbierto
+        exp_alerts:
+          - exp_labels:
+              severidad: aviso
+              job: applyops
+              instance: api:8000
+              tipo: ofertas
+              fuente: himalayas
+            exp_annotations:
+              summary: "Circuito abierto para himalayas: 3 ciclos seguidos sin respuesta"
+              description: "ApplyOps se salta la fuente 30 min para no golpearla; revisa si está caída o cambió su API."
+              runbook_url: "https://github.com/NicolasAndresCL/ApplyOps/blob/main/docs/runbooks/fuente-sin-datos.md"
+      # Tras el enfriamiento la métrica vuelve a 0 y la alerta se resuelve.
+      - eval_time: 1h
+        alertname: ApplyOpsCircuitoAbierto
+        exp_alerts: []
+
+  - name: Respaldo viejo
+    interval: 1m
+    input_series:
+      # Último respaldo correcto en t=0 y ninguno más.
+      - series: 'applyops_respaldo_ultimo_ok_timestamp_seconds{job="node", instance="vps:9100"}'
+        values: "0x1700"
+    alert_rule_test:
+      - eval_time: 25h
+        alertname: ApplyOpsRespaldoViejo
+        exp_alerts: []
+      - eval_time: 27h
+        alertname: ApplyOpsRespaldoViejo
+        exp_alerts:
+          - exp_labels:
+              severidad: critica
+              job: node
+              instance: vps:9100
+            exp_annotations:
+              summary: "El último respaldo correcto de ApplyOps tiene más de 26 h"
+              description: "Último respaldo hace 1d 3h 0m 0s."
+              runbook_url: "https://github.com/NicolasAndresCL/ApplyOps/blob/main/docs/runbooks/respaldos.md"
+      - eval_time: 27h
+        alertname: ApplyOpsSinRespaldos
+        exp_alerts: []
+
+  - name: Nunca hubo respaldo
+    interval: 1m
+    input_series:
+      - series: 'up{job="node", instance="vps:9100"}'
+        values: "1x1700"
+    alert_rule_test:
+      - eval_time: 25h
+        alertname: ApplyOpsSinRespaldos
+        exp_alerts: []
+      - eval_time: 27h
+        alertname: ApplyOpsSinRespaldos
+        exp_alerts:
+          - exp_labels:
+              severidad: critica
+            exp_annotations:
+              summary: "No hay registro de ningún respaldo de ApplyOps"
+              description: "Ni un respaldo en 26 h, o node_exporter no lee el archivo de métricas."
+              runbook_url: "https://github.com/NicolasAndresCL/ApplyOps/blob/main/docs/runbooks/respaldos.md"

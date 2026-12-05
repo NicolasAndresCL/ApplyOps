@@ -53,6 +53,18 @@ jobs:
                   -
             echo "::endgroup::"
           done
+      - name: Prometheus — reglas de alerta (promtool check + tests)
+        run: |
+          # Imagen fijada: los tests de promtool pueden cambiar de una versión a otra.
+          for orden in "check rules alertas.yml" "test rules alertas_test.yml"; do
+            docker run --rm -v "$PWD/deploy/prometheus:/reglas:ro" -w /reglas \
+              --entrypoint promtool prom/prometheus:v3.16.0 $orden
+          done
+      - name: Respaldos — shellcheck y respaldar, rotar y restaurar en un PostgreSQL desechable
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" -w /repo koalaman/shellcheck:v0.11.0 \
+            scripts/probar_respaldo.sh deploy/respaldos/respaldar.sh deploy/respaldos/restaurar.sh
+          bash scripts/probar_respaldo.sh
       - uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: 1.14.0

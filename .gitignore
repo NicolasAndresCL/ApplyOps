@@ -21,6 +21,10 @@ perfil/busqueda.yaml
 perfil/perfil.yaml
 perfil/oportunidades.yaml
 salida/
+# Respaldos de la base (deploy/respaldos): datos personales
+/respaldos/
+/respaldos-metricas/
+*.dump
 
 # Documentación personal (no versionada, regla global)
 CLAUDE.md

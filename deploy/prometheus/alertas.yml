@@ -1,0 +1,127 @@
+# Alertas de ApplyOps para Prometheus (hito 6). Se prueban con `promtool test rules alertas_test.yml`
+# (en el CI, job «Infraestructura como código»). Cada alerta enlaza su runbook.
+#
+# Supuestos del despliegue: Prometheus raspa la API con `job="applyops"` (`GET /metrics`, con el token
+# Bearer) y node_exporter lee el `.prom` que deja `deploy/respaldos/respaldar.sh` (textfile collector).
+#
+# Severidad: `critica` = el servicio no sirve o se pierden datos (avisar ya); `aviso` = algo se degradó
+# y conviene mirarlo en el día. Los umbrales salen de los SLO de los runbooks, no de un gusto.
+#
+# Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
+groups:
+  - name: applyops-api
+    rules:
+      - alert: ApplyOpsCaida
+        expr: up{job="applyops"} == 0
+        for: 5m
+        labels:
+          severidad: critica
+        annotations:
+          summary: "La API de ApplyOps no responde a Prometheus"
+          description: "{{ $labels.instance }} lleva 5 minutos sin contestar /metrics."
+          runbook_url: "https://github.com/NicolasAndresCL/ApplyOps/blob/main/docs/runbooks/api-caida.md"
+
+      - alert: ApplyOpsSinMetricas
+        # Sin ninguna serie `up` del job: Prometheus no la está raspando (config o token mal puestos).
+        expr: absent(up{job="applyops"})
+        for: 15m
+        labels:
+          severidad: critica
+        annotations:
+          summary: "Prometheus no tiene el job applyops"
+          description: "No hay ninguna serie up{job=\"applyops\"}: revisa scrape_configs y el token."
+          runbook_url: "https://github.com/NicolasAndresCL/ApplyOps/blob/main/docs/runbooks/api-caida.md"
+
+      - alert: ApplyOpsErrores5xx
+        # Más del 5 % de las respuestas con 5xx en 15 min. Con poco tráfico, un solo 500 basta: por eso
+        # se exige también un mínimo de 3 errores en la ventana.
+        expr: |
+          (
+            sum(rate(applyops_http_peticiones_total{job="applyops", estado=~"5.."}[15m]))
+              / sum(rate(applyops_http_peticiones_total{job="applyops"}[15m]))
+          ) > 0.05
+          and sum(increase(applyops_http_peticiones_total{job="applyops", estado=~"5.."}[15m])) >= 3
+        for: 10m
+        labels:
+          severidad: critica
+        annotations:
+          summary: "ApplyOps responde con errores 5xx"
+          description: "{{ $value | humanizePercentage }} de las respuestas son 5xx en los últimos 15 min."
+          runbook_url: "https://github.com/NicolasAndresCL/ApplyOps/blob/main/docs/runbooks/api-errores-5xx.md"
+
+  - name: applyops-fuentes
+    rules:
+      - alert: ApplyOpsFuenteDatoViejo
+        # SLO del runbook: cada fuente habilitada entrega datos con menos de 24 h de antigüedad.
+        expr: |
+          (time() - applyops_fuente_ultimo_ciclo_timestamp_seconds{job="applyops"}) > 24 * 3600
+          and on (job, instance, tipo, fuente) applyops_fuente_habilitada{job="applyops"} == 1
+        for: 30m
+        labels:
+          severidad: aviso
+        annotations:
+          summary: "La fuente {{ $labels.fuente }} ({{ $labels.tipo }}) no recolecta hace más de 24 h"
+          description: "Último ciclo hace {{ $value | humanizeDuration }}."
+          runbook_url: "https://github.com/NicolasAndresCL/ApplyOps/blob/main/docs/runbooks/fuente-sin-datos.md"
+
+      - alert: ApplyOpsFuenteNuncaCorrio
+        # Habilitada pero sin ningún ciclo en este proceso: el timestamp no existe, así que la alerta de
+        # dato viejo no la ve. Tras 25 h (un día más margen) es que la recolección programada no corre.
+        expr: |
+          applyops_fuente_habilitada{job="applyops"} == 1
+          unless on (job, instance, tipo, fuente) applyops_fuente_ultimo_ciclo_timestamp_seconds{job="applyops"}
+        for: 25h
+        labels:
+          severidad: aviso
+        annotations:
+          summary: "La fuente {{ $labels.fuente }} ({{ $labels.tipo }}) no ha corrido desde que arrancó la API"
+          description: "¿Intervalo en 0? Ofertas: RECOLECCION_INTERVALO_HORAS; oportunidades: RECOLECCION_OPORTUNIDADES_INTERVALO_HORAS. Sin recolección programada nada corre solo."
+          runbook_url: "https://github.com/NicolasAndresCL/ApplyOps/blob/main/docs/runbooks/fuente-sin-datos.md"
+
+      - alert: ApplyOpsFuenteConError
+        # Dos ciclos seguidos (cada 6 h en el VPS) con error o parcial: ya no es un tropiezo transitorio.
+        expr: applyops_fuente_ultimo_ciclo_con_error{job="applyops"} == 1
+        for: 12h
+        labels:
+          severidad: aviso
+        annotations:
+          summary: "La fuente {{ $labels.fuente }} ({{ $labels.tipo }}) falla hace 12 h"
+          description: "Sus ofertas no vencen mientras falle: la bandeja puede mostrar ofertas cerradas."
+          runbook_url: "https://github.com/NicolasAndresCL/ApplyOps/blob/main/docs/runbooks/fuente-sin-datos.md"
+
+      - alert: ApplyOpsCircuitoAbierto
+        # Se abre tras 3 ciclos seguidos con todas las consultas caídas y la métrica vuelve a 0 al
+        # terminar el enfriamiento (30 min): un `for` más largo que eso nunca dispararía (revisión
+        # Sourcery, PR #29). 10 min descarta el parpadeo de un scrape y avisa en cada apertura.
+        expr: applyops_fuente_circuito_abierto{job="applyops"} == 1
+        for: 10m
+        labels:
+          severidad: aviso
+        annotations:
+          summary: "Circuito abierto para {{ $labels.fuente }}: 3 ciclos seguidos sin respuesta"
+          description: "ApplyOps se salta la fuente 30 min para no golpearla; revisa si está caída o cambió su API."
+          runbook_url: "https://github.com/NicolasAndresCL/ApplyOps/blob/main/docs/runbooks/fuente-sin-datos.md"
+
+  - name: applyops-respaldos
+    rules:
+      - alert: ApplyOpsRespaldoViejo
+        # Respaldo diario: 26 h da margen a un respaldo que tarda o a un cron que corre un poco tarde.
+        expr: (time() - applyops_respaldo_ultimo_ok_timestamp_seconds) > 26 * 3600
+        for: 15m
+        labels:
+          severidad: critica
+        annotations:
+          summary: "El último respaldo correcto de ApplyOps tiene más de 26 h"
+          description: "Último respaldo hace {{ $value | humanizeDuration }}."
+          runbook_url: "https://github.com/NicolasAndresCL/ApplyOps/blob/main/docs/runbooks/respaldos.md"
+
+      - alert: ApplyOpsSinRespaldos
+        # Nunca hubo respaldo (o node_exporter no lee el .prom): la alerta anterior no puede verlo.
+        expr: absent(applyops_respaldo_ultimo_ok_timestamp_seconds)
+        for: 26h
+        labels:
+          severidad: critica
+        annotations:
+          summary: "No hay registro de ningún respaldo de ApplyOps"
+          description: "Ni un respaldo en 26 h, o node_exporter no lee el archivo de métricas."
+          runbook_url: "https://github.com/NicolasAndresCL/ApplyOps/blob/main/docs/runbooks/respaldos.md"

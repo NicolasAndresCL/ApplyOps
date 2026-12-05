@@ -17,6 +17,18 @@ Todos los cambios relevantes de ApplyOps. Formato
   en inglés dentro de un texto en español («Fluent English») sí (revisión Sourcery, PR #28). El filtro «no indica»
   deja las que ni publican ni permiten inferir el idioma.
 - Migración **0010**: columna `ofertas.idioma_inferido` y relleno de lo ya recolectado con la misma función.
+- **Respaldos de la base** (`deploy/respaldos/`): `respaldar.sh` (`pg_dump` custom verificado con `pg_restore --list`,
+  `.sha256`, permisos 600, nombre único por corrida, rotación y métrica para node_exporter en una carpeta aparte) y
+  `restaurar.sh` (exige el checksum y `CONFIRMAR=si`; restaura en una base nueva y recién entonces intercambia los
+  nombres, así la base queda idéntica al respaldo y la anterior se conserva como `<base>_antes_<fecha>`). Servicio
+  `respaldo` en Compose, bajo un perfil. `scripts/probar_respaldo.sh` respalda con datos distintos, comprueba que la
+  rotación conserve los más nuevos, agrega cambios posteriores, restaura encima y compara huellas en un PostgreSQL
+  desechable; corre en el CI. Revisión de Sourcery en el PR #29 (14 hallazgos) incorporada antes del merge.
+- **Alertas de Prometheus** (`deploy/prometheus/alertas.yml`): API caída o sin raspar, tasa de 5xx (con mínimo de
+  errores), fuente con dato viejo (> 24 h), que nunca corrió, con error 12 h o con el circuito abierto, y respaldo
+  viejo o inexistente. Tests de `promtool` (un caso que dispara y otro que no por alerta) en el CI.
+- Runbooks nuevos: `api-caida`, `api-errores-5xx` y `respaldos` (respaldar, programar, restaurar y simulacro mensual);
+  `fuente-sin-datos` suma sus cuatro alertas.
 
 ### Corregido
 
