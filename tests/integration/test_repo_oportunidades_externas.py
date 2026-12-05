@@ -25,7 +25,7 @@ from applyops.domain.servicios.oportunidades_externas import (
     puntuar_oportunidad,
 )
 from applyops.domain.servicios.puertos import FiltroOportunidades
-from tests.fakes import AHORA, un_criterios, una_externa
+from tests.fakes import AHORA, RepoOportunidadesEnMemoria, un_criterios, una_externa
 
 pytestmark = pytest.mark.integracion
 
@@ -159,6 +159,30 @@ def test_a_igual_puntaje_y_sin_cierre_gana_la_publicada_mas_reciente(
 
     assert len({x.puntaje.total for x in listadas}) == 1, "el test supone el mismo puntaje"
     assert [x.oportunidad.id_externo for x in listadas] == ["b", "a", "c"]
+
+
+def test_el_doble_en_memoria_ordena_igual_que_el_repo_sql(
+    repo: RepoOportunidadesExternasSqlAlchemy,
+) -> None:
+    # Los tests unitarios usan el doble: si ordenara distinto, no verían una regresión del orden.
+    escenario = [
+        una_externa(id_externo="a", cierra_en=None, publicada_en=AHORA - timedelta(days=9)),
+        una_externa(id_externo="b", cierra_en=None, publicada_en=AHORA - timedelta(days=1)),
+        una_externa(id_externo="c", cierra_en=None, publicada_en=None),
+        una_externa(id_externo="d", cierra_en=AHORA + timedelta(days=20)),
+        una_externa(id_externo="e", cierra_en=AHORA + timedelta(days=8)),
+        una_externa(id_externo="f", titulo="Obras de software"),
+    ]
+    doble = RepoOportunidadesEnMemoria()
+    for destino in (repo, doble):
+        destino.guardar([_puntuada(x) for x in escenario])
+
+    def orden(r: RepoOportunidadesExternasSqlAlchemy | RepoOportunidadesEnMemoria) -> list[str]:
+        filtro = FiltroOportunidades(incluir_descartadas=True)
+        return [x.oportunidad.id_externo for x in r.listar(filtro)]
+
+    assert orden(doble) == orden(repo)
+    assert orden(repo)[:5] == ["e", "d", "b", "a", "c"]
 
 
 def test_listar_incluye_vencidas_solo_si_se_piden(

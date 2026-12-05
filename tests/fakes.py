@@ -804,6 +804,20 @@ class FuenteOportunidadesCaida:
         raise FuenteNoDisponibleError(self.nombre, self._motivo)
 
 
+def _orden_como_el_repo_sql(p: OportunidadPuntuada) -> tuple[float, bool, float, bool, float, str]:
+    """Mismo orden que `RepoOportunidadesExternasSqlAlchemy.listar`: puntaje desc → cierra antes
+    (sin cierre al final) → publicada más reciente (sin fecha al final) → clave."""
+    cierra, publicada = p.oportunidad.cierra_en, p.oportunidad.publicada_en
+    return (
+        -p.puntaje.total,
+        cierra is None,
+        cierra.timestamp() if cierra else 0.0,
+        publicada is None,
+        -publicada.timestamp() if publicada else 0.0,
+        p.oportunidad.clave,
+    )
+
+
 class RepoOportunidadesEnMemoria:
     """Misma semántica que `RepoOportunidadesExternasSqlAlchemy`: idempotente por clave."""
 
@@ -844,7 +858,7 @@ class RepoOportunidadesEnMemoria:
             and (filtro.incluir_vencidas or p.vencida_en is None)
             and (filtro.vistas_desde is None or p.vista_por_primera_vez >= filtro.vistas_desde)
         ]
-        filas.sort(key=lambda p: (-p.puntaje.total, p.oportunidad.clave))
+        filas.sort(key=_orden_como_el_repo_sql)
         return filas[: filtro.limite]
 
     def obtener(self, clave: str) -> OportunidadPuntuada:
