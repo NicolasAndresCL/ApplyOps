@@ -6,6 +6,8 @@ Todos los cambios relevantes de ApplyOps. Formato
 
 ## [Sin publicar]
 
+## [0.15.0] — 2026-12-05
+
 ### Añadido
 
 - **Idioma inferido** ([ADR 0011](docs/adr/0011-idioma-inferido.md)): cuando la fuente no publica el idioma que pide
