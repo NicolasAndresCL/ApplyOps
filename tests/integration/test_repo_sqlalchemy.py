@@ -313,7 +313,8 @@ def test_listar_filtra_vistas_desde_antes_del_limite(repo: RepoOfertasSqlAlchemy
 def test_actualizar_puntajes_solo_cambia_el_puntaje(repo: RepoOfertasSqlAlchemy) -> None:
     antes = _puntuada()
     repo.guardar([antes])
-    repo.marcar_vencidas("otra-fuente", [], AHORA)  # no toca a esta (es de «falsa»)
+    # Vencida ANTES de re-puntuar: re-puntuar no debe revivirla (revisión Sourcery, PR #27).
+    assert repo.marcar_vencidas(antes.oferta.fuente, [], AHORA) == 1
     nuevo = puntuar(antes.oferta, un_perfil(palabras_descarte=("backend",)))
     assert nuevo.descartada
 
@@ -324,7 +325,7 @@ def test_actualizar_puntajes_solo_cambia_el_puntaje(repo: RepoOfertasSqlAlchemy)
     assert (despues.oferta, despues.vista_en, despues.vencida_en) == (
         antes.oferta,
         antes.vista_en,
-        None,
+        AHORA,
     )
 
 

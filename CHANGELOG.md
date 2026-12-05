@@ -14,6 +14,11 @@ Todos los cambios relevantes de ApplyOps. Formato
   (en segundo plano, con reintentos si la base aún no responde) y al final de cada recolección, sin tope y escribiendo
   solo las que cambiaron. Solo cambia el puntaje: fechas, vencimiento y grupo quedan intactos. Mismo diseño que las
   oportunidades en la 0.14.0.
+- **El primer ciclo programado ya no se omite al arrancar** (Sourcery, PR #27): el re-puntaje del arranque y la
+  recolección periódica eran tareas paralelas, y si el re-puntaje tomaba el candado primero el ciclo se omitía hasta
+  el intervalo siguiente (horas sin recolectar). Ahora van en la misma tarea y en orden. Si una recolección manual
+  tiene el candado, el re-puntaje espera a que lo suelte y reintenta, aunque esa recolección falle antes de su
+  propio re-puntaje. Afectaba también a las oportunidades desde la 0.14.0.
 
 ## [0.14.1] — 2026-12-05
 
