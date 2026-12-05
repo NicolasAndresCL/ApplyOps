@@ -22,6 +22,13 @@ Todos los cambios relevantes de ApplyOps. Formato
   #12, que cambiaba solo el Dockerfile y habría dejado producción en una versión que los tests no prueban.
 - El Dockerfile fija el parche de Python (`python:3.14.10-slim`, antes `3.14-slim`): un host con la etiqueta flotante
   en caché la reutilizaba sin bajar los parches de seguridad. Ahora cada parche nuevo llega como PR de Dependabot.
+- Puntaje de oportunidades: una palabra clave en el **título** pesa `multiplicador_titulo` veces más que en la
+  descripción (×2 por defecto, configurable en `perfil/oportunidades.yaml`). Antes contaba igual, y el encargo que
+  listaba más tecnologías en la descripción ganaba aunque no fuera de lo que se busca: con criterios reales, un .NET
+  + React le ganaba a «AI Automation Engineer». Cada palabra cuenta una vez y el desglose dice dónde apareció
+  («En el título (×2): … · En la descripción: …»), con tope ×10. El puntaje nuevo se aplica a cada oportunidad
+  cuando una recolección la vuelve a traer; las que una recolección parcial no trae conservan el anterior hasta
+  entonces.
 
 ### Corregido
 

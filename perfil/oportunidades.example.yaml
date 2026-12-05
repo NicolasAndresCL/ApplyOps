@@ -21,6 +21,10 @@ palabras:
 # Suma de pesos que ya da el 100 % del componente palabras (evita premiar textos que listan todo).
 saturacion_palabras: 8
 
+# Cuántas veces cuenta una palabra que aparece en el TÍTULO (1 = igual que en la descripción). El título dice
+# de qué es el encargo; la descripción suele listar todo el stack del cliente.
+multiplicador_titulo: 2
+
 # Si el TÍTULO contiene alguna, la oportunidad se descarta (queda con puntaje 0 y su motivo).
 palabras_excluidas:
   - obra
