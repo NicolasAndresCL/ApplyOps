@@ -11,6 +11,8 @@ Todos los cambios relevantes de ApplyOps. Formato
 - Dependabot ya no propone subir el Python de la imagen Docker de versión menor o mayor (3.14 → 3.15): esa
   subida se hace como migración completa (pyproject, CI, Jenkinsfile, venv y Dockerfile juntos). Se cerró el PR
   #12, que cambiaba solo el Dockerfile y habría dejado producción en una versión que los tests no prueban.
+- El Dockerfile fija el parche de Python (`python:3.14.10-slim`, antes `3.14-slim`): un host con la etiqueta flotante
+  en caché la reutilizaba sin bajar los parches de seguridad. Ahora cada parche nuevo llega como PR de Dependabot.
 
 ## [0.13.0] — 2026-12-05
 
