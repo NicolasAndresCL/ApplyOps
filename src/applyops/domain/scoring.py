@@ -14,7 +14,7 @@ Dos reglas de diseño:
   presencial fuera de los países aceptados) queda con total 0 pero conserva el
   desglose, para que se pueda revisar por qué se descartó.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-11-29
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
 
 from __future__ import annotations
@@ -181,7 +181,9 @@ def _sueldo_un_extremo(
             return Componente("sueldo", 0.0, maximo, f"{texto}: bajo tu mínimo")
         return Componente("sueldo", mitad, maximo, f"{texto}: piso no publicado")
     texto = f"Desde USD {piso:,}".replace(",", ".")  # solo mínimo
-    if minimo_perfil is None or piso >= minimo_perfil:
+    if minimo_perfil is None:
+        return Componente("sueldo", maximo, maximo, f"{texto} (sin mínimo definido)")
+    if piso >= minimo_perfil:
         return Componente("sueldo", maximo, maximo, f"{texto}: sobre tu mínimo")
     return Componente("sueldo", mitad, maximo, f"{texto}: tope no publicado")
 

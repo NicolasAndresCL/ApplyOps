@@ -166,6 +166,12 @@ def test_motor_pasa_los_timeouts_solo_a_postgresql(monkeypatch: pytest.MonkeyPat
     crear_motor("postgresql+psycopg://x:x@h/x", timeout_consulta_ms=None)
     assert "options" not in capturado
     capturado.clear()
+    # Las options de la URL se conservan (Sourcery, PR #8): connect_args las pisaba.
+    crear_motor(
+        "postgresql+psycopg://x:x@h/x?options=-csearch_path%3Dotro", timeout_consulta_ms=900
+    )
+    assert capturado["options"] == "-csearch_path=otro -c statement_timeout=900"
+    capturado.clear()
     crear_motor("sqlite+pysqlite:///:memory:")
     assert capturado == {}
 
