@@ -10,14 +10,16 @@ incluye `RepoPostulaciones`, la persistencia del seguimiento de postulaciones. D
 fuentes) para la deduplicación «agrupar y mostrar una».
 
 Desde la 0.12.0 `FiltroOfertas.vistas_desde` (al final de la firma) acota a las vistas por primera
-vez desde un momento, para el resumen diario.
+vez desde un momento, para el resumen diario. Desde la 0.15.0 `RepoOfertas.actualizar_puntajes`
+reescribe solo el puntaje (re-puntuar al cambiar el perfil) y `FiltroOfertas.limite=None` las trae
+todas.
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
@@ -31,7 +33,7 @@ from applyops.domain.cv import (
 )
 from applyops.domain.oferta import Oferta
 from applyops.domain.postulaciones import EstadoPostulacion, Postulacion
-from applyops.domain.scoring import OfertaPuntuada
+from applyops.domain.scoring import OfertaPuntuada, Puntaje
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,7 +72,8 @@ IDIOMAS_FILTRO = frozenset({"es", "en", "pt", IDIOMA_NO_INDICA})
 
 @dataclass(frozen=True, slots=True)
 class FiltroOfertas:
-    """Criterios de listado. `limite` acota la respuesta para no traer la tabla entera.
+    """Criterios de listado. `limite` acota la respuesta para no traer la tabla entera;
+    `None` las trae todas (solo re-puntuar, que debe recorrerlas sin excepción).
 
     `idioma`: código ISO 639-1 que pide la oferta (`es`, `en`, `pt`),
     `IDIOMA_NO_INDICA` para las que no lo publican, o `None` para no filtrar.
@@ -82,7 +85,7 @@ class FiltroOfertas:
     min_puntaje: int = 0
     incluir_descartadas: bool = False
     incluir_vencidas: bool = False
-    limite: int = 50
+    limite: int | None = 50
     idioma: str | None = None
     # Solo las vistas por primera vez desde este momento (resumen diario). Se filtra ANTES del
     # límite: si no, las más antiguas con más puntaje llenaban el cupo (revisión Sourcery, PR #16).
@@ -124,6 +127,15 @@ class RepoOfertas(Protocol):
 
     def listar(self, filtro: FiltroOfertas) -> list[OfertaPuntuada]:
         """Ofertas ordenadas por puntaje descendente y, a igual puntaje, las más nuevas primero."""
+        ...
+
+    def actualizar_puntajes(self, puntajes: Mapping[str, Puntaje]) -> int:
+        """Reemplaza SOLO el puntaje (total, componentes, descarte) de las claves dadas.
+
+        No toca la oferta, `vista_en`, `actualizada_en` ni el vencimiento: re-puntuar no es volver
+        a ver la oferta en su fuente. Las claves que no existen se ignoran. Devuelve cuántas
+        actualizó.
+        """
         ...
 
     def obtener(self, clave: str) -> OfertaPuntuada:

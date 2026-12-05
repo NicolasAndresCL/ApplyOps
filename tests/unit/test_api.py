@@ -1,12 +1,15 @@
 """API HTTP con el contenedor armado con fakes: contrato de respuestas y errores.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
+Desde la 0.15.0, que al arrancar re-puntúa las ofertas guardadas con el perfil actual.
+
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator
+import time
+from collections.abc import Callable, Iterator
 
 import pytest
 from fastapi import FastAPI
@@ -15,6 +18,7 @@ from fastapi.testclient import TestClient
 from applyops import __version__
 from applyops.application.recolectar import RecolectarOfertas
 from applyops.domain.errores import ApplyOpsError, RecoleccionEnCursoError
+from applyops.domain.scoring import puntuar
 from applyops.main import crear_app
 from tests.fakes import (
     AHORA,
@@ -24,6 +28,7 @@ from tests.fakes import (
     contenedor_de_prueba,
     un_perfil,
     una_oferta,
+    una_puntuada,
 )
 
 
@@ -357,3 +362,24 @@ def test_fuentes_lista_estado_circuito_y_ultima_recoleccion(repo: RepoEnMemoria)
         "ultima_recoleccion": None,
         "circuito": {"estado": "cerrado", "hasta": None, "fallos_seguidos": 0},
     }
+
+
+def test_al_arrancar_re_puntua_las_ofertas_con_el_perfil_actual() -> None:
+    # El perfil se lee al arrancar: lo guardado con el anterior se re-ordena sin recolectar.
+    repo = RepoEnMemoria()
+    vieja = una_puntuada()  # 80 puntos «del perfil anterior»
+    repo.guardar([vieja])
+    perfil = un_perfil()
+    with TestClient(_app(repo)) as c:
+        assert c.get("/health").status_code == 200
+        assert _hasta(lambda: repo.filas[vieja.oferta.clave].puntaje.total != 80)
+    assert repo.filas[vieja.oferta.clave].puntaje == puntuar(vieja.oferta, perfil)
+
+
+def _hasta(condicion: Callable[[], bool], segundos: float = 5) -> bool:
+    fin = time.monotonic() + segundos
+    while time.monotonic() < fin:
+        if condicion():
+            return True
+        time.sleep(0.02)
+    return condicion()

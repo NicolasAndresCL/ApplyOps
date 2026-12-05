@@ -298,7 +298,7 @@ def test_si_la_base_no_responde_al_arrancar_reintenta_y_re_puntua_despues(
         assert c.get("/health").status_code == 200, "la API arranca aunque la base falle"
         assert _hasta(lambda: repo.obtener(CLAVE).puntaje.total == 0), "el reintento re-puntúa"
 
-    assert "No se pudieron re-puntuar las oportunidades al arrancar" in caplog.text
+    assert "No se pudo re-puntuar al arrancar" in caplog.text
     assert repo.llamadas == 2
 
 

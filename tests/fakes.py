@@ -691,6 +691,14 @@ class RepoEnMemoria:
         filas.sort(key=lambda p: (-p.puntaje.total, p.oferta.clave))
         return filas[: filtro.limite]
 
+    def actualizar_puntajes(self, puntajes: Mapping[str, Puntaje]) -> int:
+        actualizadas = 0
+        for clave, puntaje in puntajes.items():
+            if clave in self.filas:
+                self.filas[clave] = replace(self.filas[clave], puntaje=puntaje)
+                actualizadas += 1
+        return actualizadas
+
     def obtener(self, clave: str) -> OfertaPuntuada:
         try:
             return self.filas[clave]

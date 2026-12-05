@@ -36,7 +36,8 @@ HTTP ni el motor (revisión Sourcery, PR #16). Con token, el OpenAPI declara el 
 
 Desde la 0.14.0, al arrancar re-puntúa las oportunidades vigentes con los criterios recién leídos
 (`_repuntuar_al_arrancar`: tarea aparte con reintentos espaciados, cancelada al apagar); un fallo
-se avisa y no impide arrancar.
+se avisa y no impide arrancar. Desde la 0.15.0 hace lo mismo con las ofertas (perfil de
+`busqueda.yaml`): una tarea por recolector, cada una con sus reintentos.
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
@@ -117,7 +118,10 @@ from applyops.application.servicios.oportunidades_externas import (
     LlevarAlEmbudo,
     RecolectarOportunidades,
 )
-from applyops.domain.errores import RecoleccionOportunidadesEnCursoError
+from applyops.domain.errores import (
+    RecoleccionEnCursoError,
+    RecoleccionOportunidadesEnCursoError,
+)
 from applyops.domain.puertos import FuenteOfertas
 from applyops.domain.servicios.puertos import FuenteOportunidades
 from applyops.infra.db import crear_motor, crear_sesiones
@@ -166,30 +170,35 @@ def _ahora() -> datetime:
     return datetime.now(UTC)
 
 
+class _Repuntuable(Protocol):
+    def repuntuar(self) -> int: ...
+
+
 async def _repuntuar_al_arrancar(
-    recolector: RecolectarOportunidades, esperas_s: Sequence[float]
+    recolector: _Repuntuable, esperas_s: Sequence[float], nombre: str
 ) -> None:
-    """Re-puntúa lo guardado con los criterios recién leídos, reintentando si la base no responde.
+    """Re-puntúa lo guardado con el perfil o los criterios recién leídos, con reintentos.
 
     Corre como tarea aparte: no demora el arranque y se cancela al apagar como las programadas.
-    Si hay una recolección en curso, se deja: ella re-puntúa al terminar.
+    Si hay una recolección en curso, se deja: ella re-puntúa al terminar. `nombre` (ofertas u
+    oportunidades) va en los logs.
     """
     for intento, espera in enumerate(esperas_s, start=1):
         await asyncio.sleep(espera)
         try:
             await asyncio.to_thread(recolector.repuntuar)
             return
-        except RecoleccionOportunidadesEnCursoError:
+        except RecoleccionEnCursoError, RecoleccionOportunidadesEnCursoError:
             return
         except Exception:
             logger.warning(
-                "No se pudieron re-puntuar las oportunidades al arrancar",
-                extra={"intento": intento, "de": len(esperas_s)},
+                "No se pudo re-puntuar al arrancar",
+                extra={"recolector": nombre, "intento": intento, "de": len(esperas_s)},
                 exc_info=True,
             )
     logger.error(
         "Re-puntuar al arrancar se rindió: se reintentará en la próxima recolección",
-        extra={"intentos": len(esperas_s)},
+        extra={"recolector": nombre, "intentos": len(esperas_s)},
     )
 
 
@@ -375,10 +384,9 @@ def crear_app(contenedor: Contenedor | None = None, opciones: OpcionesApi | None
         # no responde, la API arranca igual (`/ready` dirá lo de la base) y lo vuelve a intentar.
         tareas: list[asyncio.Task[None]] = [
             asyncio.create_task(
-                _repuntuar_al_arrancar(
-                    contenedor.recolectar_oportunidades, opciones.esperas_repuntuar_s
-                )
+                _repuntuar_al_arrancar(recolector, opciones.esperas_repuntuar_s, nombre)
             )
+            for recolector, _, nombre in programadas
         ]
         for recolector, horas, nombre in programadas:
             if horas > 0:

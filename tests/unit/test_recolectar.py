@@ -1,10 +1,14 @@
 """Caso de uso de recolección: degradación por fuente, deduplicación e idempotencia.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-11-25
+Desde la 0.15.0, re-puntuar: lo guardado se recalcula con el perfil actual (al arrancar y al final
+de cada ciclo), sin tope, solo lo que cambió y sin puntuar dos veces lo que el ciclo acaba de traer.
+
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
 
 from __future__ import annotations
 
+import logging
 import threading
 from datetime import timedelta
 
@@ -17,7 +21,7 @@ from applyops.application.recolectar import (
 )
 from applyops.domain.errores import FuenteNoDisponibleError, RecoleccionEnCursoError
 from applyops.domain.puertos import FuenteOfertas, ResultadoBusqueda
-from applyops.domain.scoring import OfertaPuntuada, puntuar
+from applyops.domain.scoring import OfertaPuntuada, Puntaje, puntuar
 from tests.fakes import (
     AHORA,
     FuenteCaida,
@@ -26,6 +30,7 @@ from tests.fakes import (
     RepoEnMemoria,
     un_perfil,
     una_oferta,
+    una_puntuada,
 )
 
 
@@ -289,3 +294,151 @@ def test_estado_fuentes_lista_habilitadas_con_su_ultimo_ciclo_y_luego_las_apagad
     assert sana_estado.ultima is not None and sana_estado.ultima.nuevas == 1
     assert sana_estado.ultima_en == reloj.ahora
     assert (apagada.nombre, apagada.habilitada, apagada.ultima) == ("remotive", False, None)
+
+
+# --- Re-puntuar lo guardado al cambiar el perfil (0.15.0) ---------------------------------------
+
+
+class _RepoQueAnota(RepoEnMemoria):
+    """Anota qué claves re-puntuó cada llamada a `actualizar_puntajes`."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.repuntuadas: list[set[str]] = []
+
+    def actualizar_puntajes(self, puntajes):  # type: ignore[no-untyped-def]
+        self.repuntuadas.append(set(puntajes))
+        return super().actualizar_puntajes(puntajes)
+
+
+def test_re_puntuar_recalcula_lo_guardado_con_el_perfil_actual() -> None:
+    repo = RepoEnMemoria()
+    vieja = una_puntuada(id_externo="vieja")  # 80 puntos «del perfil anterior»
+    repo.guardar([vieja])
+    perfil = un_perfil()
+    recolector = RecolectarOfertas([], repo, perfil, reloj=lambda: AHORA)
+
+    assert recolector.repuntuar() == 1
+
+    guardada = repo.filas[vieja.oferta.clave]
+    assert guardada.puntaje == puntuar(vieja.oferta, perfil)
+    assert (guardada.oferta, guardada.vista_en) == (vieja.oferta, vieja.vista_en), "solo el puntaje"
+
+
+def test_re_puntuar_no_escribe_lo_que_no_cambio_ni_lo_vencido() -> None:
+    repo = _RepoQueAnota()
+    perfil = un_perfil()
+    al_dia, vieja, vencida = (una_oferta(id_externo=i) for i in ("al-dia", "vieja", "vencida"))
+    repo.guardar(
+        [
+            OfertaPuntuada(al_dia, puntuar(al_dia, perfil), AHORA),
+            una_puntuada(id_externo="vieja"),
+            una_puntuada(id_externo="vencida"),
+        ]
+    )
+    repo.marcar_vencidas("falsa", [al_dia.clave, vieja.clave], AHORA)
+    recolector = RecolectarOfertas([], repo, perfil, reloj=lambda: AHORA)
+
+    assert recolector.repuntuar() == 1
+    assert repo.repuntuadas == [{vieja.clave}]
+    assert repo.filas[vencida.clave].puntaje.total == 80, "la vencida no se toca"
+    assert recolector.repuntuar() == 0, "con el mismo perfil no hay nada que escribir"
+    assert len(repo.repuntuadas) == 1, "y ni siquiera se llama al repositorio"
+
+
+def test_re_puntuar_incluye_las_descartadas_que_el_perfil_nuevo_rescata() -> None:
+    repo = RepoEnMemoria()
+    descartada = OfertaPuntuada(
+        una_oferta(id_externo="rescatable"),
+        Puntaje(total=0, componentes=(), descarte="palabra excluida: python"),
+        AHORA,
+    )
+    repo.guardar([descartada])
+    recolector = RecolectarOfertas([], repo, un_perfil(), reloj=lambda: AHORA)
+
+    assert recolector.repuntuar() == 1
+    assert not repo.filas[descartada.oferta.clave].puntaje.descartada
+
+
+def test_re_puntuar_recorre_todas_sin_tope() -> None:
+    # Con un tope ordenado por puntaje, las de abajo no se re-puntuarían nunca (Sourcery, PR #24).
+    repo = RepoEnMemoria()
+    repo.guardar([una_puntuada(id_externo=str(i)) for i in range(120)])
+    recolector = RecolectarOfertas([], repo, un_perfil(), reloj=lambda: AHORA)
+
+    assert recolector.repuntuar() == 120
+
+
+def test_la_recoleccion_re_puntua_lo_que_su_fuente_no_trajo() -> None:
+    repo = RepoEnMemoria()
+    repo.guardar([una_puntuada(fuente="otra", id_externo="de-otra-fuente")])
+    perfil = un_perfil()
+    fuente = FuenteFalsa("falsa", {"python": [una_oferta()]})
+
+    RecolectarOfertas([fuente], repo, perfil, reloj=lambda: AHORA).ejecutar()
+
+    otra = repo.filas["otra:de-otra-fuente"]
+    assert otra.puntaje == puntuar(otra.oferta, perfil)
+
+
+def test_lo_que_trajo_el_ciclo_no_se_puntua_dos_veces(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Puntuar ofertas no depende del día: «no re-puntuar lo traído» no cambia ningún puntaje, así
+    # que se mide contando cuántas veces se puntúa cada clave (Sourcery pidió esto en el PR #24).
+    import applyops.application.recolectar as modulo
+
+    llamadas: dict[str, int] = {}
+
+    def contar(oferta, perfil):  # type: ignore[no-untyped-def]
+        llamadas[oferta.clave] = llamadas.get(oferta.clave, 0) + 1
+        return puntuar(oferta, perfil)
+
+    monkeypatch.setattr(modulo, "puntuar", contar)
+    repo = RepoEnMemoria()
+    repo.guardar([una_puntuada(fuente="otra", id_externo="guardada")])
+    fuente = FuenteFalsa("falsa", {"python": [una_oferta(id_externo="traida")]})
+
+    RecolectarOfertas([fuente], repo, un_perfil(), reloj=lambda: AHORA).ejecutar()
+
+    assert llamadas == {"falsa:traida": 1, "otra:guardada": 1}
+
+
+def test_si_re_puntuar_falla_la_recoleccion_igual_informa_lo_guardado(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    class RepoQueFallaAlListar(RepoEnMemoria):
+        def listar(self, filtro):  # type: ignore[no-untyped-def]
+            raise ConnectionError("se cortó la base justo después de guardar")
+
+    repo = RepoQueFallaAlListar()
+    fuente = FuenteFalsa("falsa", {"python": [una_oferta()]})
+
+    with caplog.at_level(logging.WARNING):
+        resumen = RecolectarOfertas([fuente], repo, un_perfil(), reloj=lambda: AHORA).ejecutar()
+
+    assert (resumen.total_nuevas, resumen.fuentes_con_error) == (1, ())
+    assert "falsa:1" in repo.filas, "lo de la fuente quedó guardado"
+    assert "No se pudo re-puntuar al final de la recolección" in caplog.text
+
+
+def test_re_puntuar_respeta_el_candado_de_la_recoleccion() -> None:
+    dentro, soltar = threading.Event(), threading.Event()
+
+    class FuenteLenta:
+        nombre = "lenta"
+
+        def buscar(self, consulta: str) -> ResultadoBusqueda:
+            dentro.set()
+            soltar.wait(timeout=5)
+            return ResultadoBusqueda([])
+
+    caso = _caso([FuenteLenta()], RepoEnMemoria())
+    hilo = threading.Thread(target=caso.ejecutar)
+    hilo.start()
+    try:
+        assert dentro.wait(timeout=5)
+        with pytest.raises(RecoleccionEnCursoError):
+            caso.repuntuar()
+    finally:
+        soltar.set()
+        hilo.join(timeout=5)
+    assert caso.repuntuar() == 0, "liberado el candado, re-puntuar corre"

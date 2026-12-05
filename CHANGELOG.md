@@ -6,6 +6,15 @@ Todos los cambios relevantes de ApplyOps. Formato
 
 ## [Sin publicar]
 
+### Corregido
+
+- **Re-puntuar ofertas al cambiar `busqueda.yaml`**: el perfil se lee al arrancar, y lo guardado conservaba el puntaje
+  del perfil anterior hasta que su fuente lo volviera a traer; una fuente caída o parcial dejaba la bandeja mezclando
+  dos perfiles (Sourcery, revisión tardía del PR #8). Ahora la API re-puntúa todas las ofertas vigentes al arrancar
+  (en segundo plano, con reintentos si la base aún no responde) y al final de cada recolección, sin tope y escribiendo
+  solo las que cambiaron. Solo cambia el puntaje: fechas, vencimiento y grupo quedan intactos. Mismo diseño que las
+  oportunidades en la 0.14.0.
+
 ## [0.14.1] — 2026-12-05
 
 Arreglos de la revisión tardía de Sourcery sobre el PR #8, que se había mergeado sin revisar.

@@ -1,6 +1,8 @@
 """Repositorio SQLAlchemy contra una base real (SQLite o PostgreSQL según el entorno).
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-11-25
+Desde la 0.15.0 cubre `actualizar_puntajes` (solo el puntaje, por tandas) y `listar` sin límite.
+
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
 
 from __future__ import annotations
@@ -13,10 +15,11 @@ from datetime import timedelta
 import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
-from sqlalchemy import Engine, inspect, text
+from sqlalchemy import Engine, event, inspect, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
+import applyops.adapters.outbound.repo_sqlalchemy as modulo_repo
 from applyops.adapters.outbound.modelos_sqlalchemy import Base
 from applyops.adapters.outbound.repo_sqlalchemy import RepoOfertasSqlAlchemy
 from applyops.domain.dedupe import grupo_de
@@ -305,3 +308,52 @@ def test_listar_filtra_vistas_desde_antes_del_limite(repo: RepoOfertasSqlAlchemy
     filtro = FiltroOfertas(limite=1, vistas_desde=AHORA - timedelta(hours=24))
 
     assert [p.oferta.clave for p in repo.listar(filtro)] == ["falsa:nueva"]
+
+
+def test_actualizar_puntajes_solo_cambia_el_puntaje(repo: RepoOfertasSqlAlchemy) -> None:
+    antes = _puntuada()
+    repo.guardar([antes])
+    repo.marcar_vencidas("otra-fuente", [], AHORA)  # no toca a esta (es de «falsa»)
+    nuevo = puntuar(antes.oferta, un_perfil(palabras_descarte=("backend",)))
+    assert nuevo.descartada
+
+    assert repo.actualizar_puntajes({antes.oferta.clave: nuevo, "falsa:no-existe": nuevo}) == 1
+
+    despues = repo.obtener(antes.oferta.clave)
+    assert despues.puntaje == nuevo, "total, componentes y descarte, ida y vuelta"
+    assert (despues.oferta, despues.vista_en, despues.vencida_en) == (
+        antes.oferta,
+        antes.vista_en,
+        None,
+    )
+
+
+def test_actualizar_puntajes_por_tandas(
+    repo: RepoOfertasSqlAlchemy, motor: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(modulo_repo, "TANDA_CLAVES", 2)
+    guardadas = [_puntuada(id_externo=str(i)) for i in range(5)]
+    repo.guardar(guardadas)
+    cero = puntuar(guardadas[0].oferta, un_perfil(palabras_descarte=("backend",)))
+    selects: list[int] = []
+
+    def contar(_conn, _cursor, sentencia, parametros, _contexto, _many):  # type: ignore[no-untyped-def]
+        if sentencia.lstrip().upper().startswith("SELECT") and "ofertas" in sentencia:
+            selects.append(len(parametros) if isinstance(parametros, (list, tuple, dict)) else 0)
+
+    event.listen(motor, "before_cursor_execute", contar)
+    try:
+        assert repo.actualizar_puntajes({g.oferta.clave: cero for g in guardadas}) == 5
+    finally:
+        event.remove(motor, "before_cursor_execute", contar)
+    # 5 claves en tandas de 2 = 3 consultas, ninguna con más de 2 claves.
+    assert len(selects) == 3
+    assert max(selects) <= 2
+    assert {repo.obtener(g.oferta.clave).puntaje.descarte for g in guardadas} == {cero.descarte}
+    assert repo.actualizar_puntajes({}) == 0
+
+
+def test_listar_sin_limite_trae_todas(repo: RepoOfertasSqlAlchemy) -> None:
+    repo.guardar([_puntuada(id_externo=str(i)) for i in range(60)])
+    assert len(repo.listar(FiltroOfertas())) == 50
+    assert len(repo.listar(FiltroOfertas(limite=None))) == 60

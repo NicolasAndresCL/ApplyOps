@@ -14,12 +14,16 @@ vigentes de una oferta por esa columna indexada.
 
 Desde la 0.12.0 `listar` aplica `vistas_desde` (en UTC) en la consulta, antes del límite.
 
+Desde la 0.15.0 `actualizar_puntajes` reescribe solo las columnas del puntaje (re-puntuar al cambiar
+el perfil), sin tocar `vista_en`, `actualizada_en` ni el vencimiento, en tandas de `TANDA_CLAVES`
+claves por consulta; `listar` con `limite=None` no pone `LIMIT`.
+
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
@@ -33,6 +37,10 @@ from applyops.domain.errores import OfertaNoEncontradaError
 from applyops.domain.oferta import Modalidad, Oferta, Seniority
 from applyops.domain.puertos import IDIOMA_NO_INDICA, FiltroOfertas
 from applyops.domain.scoring import Componente, OfertaPuntuada, Puntaje
+
+# Claves por consulta en `actualizar_puntajes`: un `IN` con miles de parámetros choca con el tope de
+# parámetros del driver (SQLite 32.766, psycopg 65.535) y es lento de planificar.
+TANDA_CLAVES = 500
 
 
 class RepoOfertasSqlAlchemy:
@@ -77,6 +85,17 @@ class RepoOfertasSqlAlchemy:
         with self._sesiones.begin() as sesion:
             resultado = sesion.execute(consulta.values(vencida_en=momento))
         return int(getattr(resultado, "rowcount", 0) or 0)
+
+    def actualizar_puntajes(self, puntajes: Mapping[str, Puntaje]) -> int:
+        claves = list(puntajes)
+        actualizadas = 0
+        with self._sesiones.begin() as sesion:
+            for i in range(0, len(claves), TANDA_CLAVES):
+                tanda = claves[i : i + TANDA_CLAVES]
+                for fila in sesion.scalars(select(OfertaFila).where(OfertaFila.clave.in_(tanda))):
+                    _copiar_puntaje(puntajes[fila.clave], fila)
+                    actualizadas += 1
+        return actualizadas
 
     def listar(self, filtro: FiltroOfertas) -> list[OfertaPuntuada]:
         consulta = select(OfertaFila).where(OfertaFila.puntaje >= filtro.min_puntaje)
@@ -144,11 +163,15 @@ def _copiar(puntuada: OfertaPuntuada, fila: OfertaFila, ahora: datetime) -> None
     fila.idioma = o.idioma
     fila.publicada_en = o.publicada_en
     fila.vence_en = o.vence_en
+    _copiar_puntaje(p, fila)
+    fila.actualizada_en = ahora
+    fila.vencida_en = None  # si se guarda, la fuente la trajo: está vigente
+
+
+def _copiar_puntaje(p: Puntaje, fila: OfertaFila) -> None:
     fila.puntaje = p.total
     fila.descarte = p.descarte
     fila.componentes = [_componente_a_json(c) for c in p.componentes]
-    fila.actualizada_en = ahora
-    fila.vencida_en = None  # si se guarda, la fuente la trajo: está vigente
 
 
 def _componente_a_json(c: Componente) -> dict[str, Any]:
