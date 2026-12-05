@@ -51,6 +51,7 @@ class _PesosYaml(_Esquema):
 class _CriteriosYaml(_Esquema):
     palabras: tuple[_PalabraYaml, ...] = Field(min_length=1)
     saturacion_palabras: int = Field(default=10, ge=1)
+    multiplicador_titulo: int = Field(default=2, ge=1)
     palabras_excluidas: tuple[str, ...] = ()
     montos: dict[str, tuple[int, int]] = Field(default_factory=dict)
     tipos_permitidos: tuple[str, ...] = ("L1", "LE", "freelance")
@@ -88,6 +89,7 @@ def cargar_criterios(ruta: Path) -> CriteriosOportunidades:
     return CriteriosOportunidades(
         palabras=tuple(construir_palabra(p.nombre, p.peso, p.sinonimos) for p in datos.palabras),
         saturacion_palabras=datos.saturacion_palabras,
+        multiplicador_titulo=datos.multiplicador_titulo,
         palabras_excluidas=datos.palabras_excluidas,
         montos={
             moneda.upper(): RangoMonto(minimo, maximo)

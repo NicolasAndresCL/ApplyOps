@@ -49,10 +49,46 @@ def test_la_clave_une_fuente_e_id() -> None:
 
 
 def test_palabras_suma_pesos_y_se_satura() -> None:
-    una = una_externa(titulo="Servicio de API", descripcion="")
+    una = una_externa(titulo="Servicio", descripcion="Se requiere una API")
     puntaje = _por_nombre(puntuar_oportunidad(una, un_criterios(), AHORA), "palabras")
     assert puntaje.puntos == pytest.approx(50 * 2 / 8)  # solo API (peso 2) de 8
-    assert puntaje.detalle == "Menciona: API"
+    assert puntaje.detalle == "En la descripción: API"
+
+
+def test_palabras_en_el_titulo_pesan_el_multiplicador() -> None:
+    # El título dice de qué ES el encargo: API (peso 2) ahí cuenta ×2 por defecto = 4 de 8.
+    una = una_externa(titulo="Servicio de API", descripcion="")
+    puntaje = _por_nombre(puntuar_oportunidad(una, un_criterios(), AHORA), "palabras")
+    assert puntaje.puntos == pytest.approx(50 * 4 / 8)
+    assert puntaje.detalle == "En el título (×2): API"
+
+
+def test_el_titulo_le_gana_a_una_descripcion_que_lista_todo() -> None:
+    # El caso real que motivó el cambio: un encargo cuyo título nombra lo que buscas debe ganarle
+    # a otro que solo lo menciona entre muchas cosas de su descripción.
+    criterios = un_criterios(saturacion_palabras=12)
+    en_titulo = una_externa(titulo="Automatización con API", descripcion="Proyecto de 3 meses")
+    en_texto = una_externa(
+        titulo="Ingeniero de soporte", descripcion="Stack: API, automatización y dashboard"
+    )
+    titulo = _por_nombre(puntuar_oportunidad(en_titulo, criterios, AHORA), "palabras")
+    texto = _por_nombre(puntuar_oportunidad(en_texto, criterios, AHORA), "palabras")
+    assert titulo.puntos > texto.puntos  # (2+2)×2 = 8 contra 2+2+1 = 5
+
+
+def test_una_palabra_en_titulo_y_descripcion_cuenta_una_sola_vez() -> None:
+    una = una_externa(titulo="Servicio de API", descripcion="La API debe ser REST")
+    componente = _por_nombre(puntuar_oportunidad(una, un_criterios(), AHORA), "palabras")
+    assert componente.puntos == pytest.approx(50 * 4 / 8)  # ×2 por el título, no ×2 + 1
+    assert componente.detalle == "En el título (×2): API"
+
+
+def test_multiplicador_uno_trata_titulo_y_descripcion_igual() -> None:
+    criterios = un_criterios(multiplicador_titulo=1)
+    una = una_externa(titulo="Servicio de API", descripcion="Con dashboard")
+    componente = _por_nombre(puntuar_oportunidad(una, criterios, AHORA), "palabras")
+    assert componente.puntos == pytest.approx(50 * 3 / 8)  # API 2 + dashboard 1
+    assert componente.detalle == "En el título: API · En la descripción: dashboard"
 
 
 def test_palabras_sin_ninguna_coincidencia_da_cero_y_lo_dice() -> None:
@@ -266,6 +302,8 @@ def test_criterios_exigen_palabras_y_valores_validos() -> None:
         CriteriosOportunidades(palabras=(Skill("x"),), saturacion_palabras=0)
     with pytest.raises(CriteriosOportunidadesInvalidosError, match="dias_minimos"):
         CriteriosOportunidades(palabras=(Skill("x"),), dias_minimos_preparacion=-1)
+    with pytest.raises(CriteriosOportunidadesInvalidosError, match="multiplicador_titulo"):
+        CriteriosOportunidades(palabras=(Skill("x"),), multiplicador_titulo=0)
 
 
 def test_construir_palabra_traduce_el_error_de_peso() -> None:

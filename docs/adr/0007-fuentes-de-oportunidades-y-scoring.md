@@ -48,6 +48,12 @@ apps llave en mano y mantención: compras públicas chilenas y encargos freelanc
 - Con los criterios de ejemplo, un encargo de Get on Board sin monto ni cierre que calza en palabras queda en 80:
   el puntaje distingue poco entre encargos freelance (en la primera recolección real, 9 de 32 empataron en 80).
   Afinar las palabras y los pesos con datos reales.
+  - **Actualización 2026-12-05:** con criterios reales (25 palabras, saturación 24) los empates en el máximo
+    bajaron de 9 a 1, pero quedó otro sesgo: contar el stack mencionado en la descripción premiaba al encargo que
+    lista más tecnologías (un .NET + React con Docker y Terraform le ganaba a «AI Automation Engineer»). Ahora una
+    palabra del **título** pesa `multiplicador_titulo` veces (×2 por defecto; ×3 en los criterios reales, que con
+    los 21 encargos vivos llevó a «AI Automation Engineer» del puesto 11 al 3 y al .NET del 4 al 7). Cada palabra
+    cuenta una sola vez y el desglose dice dónde apareció («En el título (×3): … · En la descripción: …»).
 - Compra Ágil no se incluye: su documentación oficial es una imagen sin el contrato del JSON.
 - El último resultado de cada fuente (`/oportunidades-externas/fuentes`) vive en memoria: se pierde al reiniciar
   la API, y la próxima recolección lo repone.

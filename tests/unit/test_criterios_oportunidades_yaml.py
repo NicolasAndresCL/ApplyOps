@@ -67,6 +67,7 @@ def test_el_ejemplo_puntua_bien_software_y_descarta_aseo() -> None:
 def test_valores_por_defecto(tmp_path: Path) -> None:
     criterios = cargar_criterios(_escribir(tmp_path / "o.yaml", MINIMO))
     assert criterios.saturacion_palabras == 10
+    assert criterios.multiplicador_titulo == 2
     assert criterios.palabras_excluidas == ()
     assert criterios.montos == {}
     assert criterios.tipos_permitidos == ("L1", "LE", "freelance")
@@ -85,6 +86,7 @@ def test_las_monedas_se_normalizan_a_mayusculas(tmp_path: Path) -> None:
         ("pesos: { palabras: 40, monto: 25, plazo: 15, region: 10 }", "suman 90"),
         ("montos:\n  CLP: [100, 10]", "Rango de montos inválido"),
         ("saturacion_palabras: 0", "saturacion_palabras"),
+        ("multiplicador_titulo: 0", "multiplicador_titulo"),
         ("dias_minimos_preparacion: -1", "dias_minimos_preparacion"),
         ("clave_mal_tipeada: 1", "clave_mal_tipeada"),
         ("pesos: { palabras: -10, monto: 60, plazo: 30, region: 20 }", "palabras"),

@@ -4,7 +4,10 @@ Una `OportunidadExterna` es lo que una fuente pública publicó (Mercado Públic
 modalidad freelance), normalizado e independiente de la fuente. Se puntúa 0–100 contra
 `CriteriosOportunidades` con `puntuar_oportunidad()`, función pura y explicable como el scoring de
 ofertas (ADR 0002): cuatro componentes —palabras, monto, plazo y región— cada uno con su detalle
-legible. Nada de esto contacta a nadie ni crea nada en el embudo: llevarla ahí es un clic humano
+legible. Una palabra clave en el TÍTULO pesa `multiplicador_titulo` veces más que en la
+descripción: el título dice de qué ES el encargo; la descripción suele listar todo el stack del
+cliente (un encargo .NET que menciona Docker y Kubernetes no debe ganarle a uno cuyo título dice
+Python). Nada de esto contacta a nadie ni crea nada en el embudo: llevarla ahí es un clic humano
 (ADR 0003, ADR 0007).
 
 Reglas de diseño heredadas del scoring de ofertas:
@@ -18,7 +21,7 @@ Reglas de diseño heredadas del scoring de ofertas:
 Minimización de datos: el modelo guarda organismo, unidad y región del comprador, y NADA de las
 personas (RUT, nombre ni cargo del usuario responsable): no hacen falta para decidir si ofertar.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
 
 from __future__ import annotations
@@ -160,6 +163,8 @@ class CriteriosOportunidades:
     - `palabras`: términos con peso 1–3 (las mismas `Skill` del perfil de ofertas) que se buscan
       en título y descripción; `saturacion_palabras` es la suma de pesos que ya da el 100 % del
       componente, para que una descripción que lista de todo no gane a una precisa.
+    - `multiplicador_titulo`: cuántas veces cuenta el peso de una palabra que aparece en el título
+      (1 = igual que en la descripción). Una palabra cuenta una sola vez: en el título si está ahí.
     - `palabras_excluidas`: si aparecen en el TÍTULO, la oportunidad se descarta (obra, aseo…).
     - `montos`: rango de interés por moneda. Sin rango para la moneda, el monto vale la mitad.
     - `tipos_permitidos`: tipos que no se descartan (L1, LE, freelance…). Un tipo desconocido
@@ -170,6 +175,7 @@ class CriteriosOportunidades:
 
     palabras: tuple[Skill, ...]
     saturacion_palabras: int = 10
+    multiplicador_titulo: int = 2
     palabras_excluidas: tuple[str, ...] = ()
     montos: Mapping[str, RangoMonto] = field(default_factory=dict)
     tipos_permitidos: tuple[str, ...] = ("L1", "LE", TIPO_FREELANCE)
@@ -182,6 +188,8 @@ class CriteriosOportunidades:
             raise CriteriosOportunidadesInvalidosError("Se necesita al menos una palabra clave")
         if self.saturacion_palabras < 1:
             raise CriteriosOportunidadesInvalidosError("saturacion_palabras debe ser ≥ 1")
+        if self.multiplicador_titulo < 1:
+            raise CriteriosOportunidadesInvalidosError("multiplicador_titulo debe ser ≥ 1")
         if self.dias_minimos_preparacion < 0:
             raise CriteriosOportunidadesInvalidosError("dias_minimos_preparacion debe ser ≥ 0")
 
@@ -240,13 +248,25 @@ def _motivo_descarte(
 
 def _palabras(oportunidad: OportunidadExterna, criterios: CriteriosOportunidades) -> Componente:
     maximo = criterios.pesos.palabras
-    texto = normalizar(f"{oportunidad.titulo}\n{oportunidad.descripcion}")
-    encontradas = [p for p in criterios.palabras if any(menciona(texto, t) for t in p.terminos)]
-    fraccion = min(1.0, sum(p.peso for p in encontradas) / criterios.saturacion_palabras)
-    if encontradas:
-        detalle = "Menciona: " + ", ".join(p.nombre for p in encontradas)
-    else:
-        detalle = "No menciona ninguna palabra clave"
+    titulo = normalizar(oportunidad.titulo)
+    descripcion = normalizar(oportunidad.descripcion)
+    en_titulo: list[Skill] = []
+    en_descripcion: list[Skill] = []
+    for palabra in criterios.palabras:
+        if any(menciona(titulo, t) for t in palabra.terminos):
+            en_titulo.append(palabra)
+        elif any(menciona(descripcion, t) for t in palabra.terminos):
+            en_descripcion.append(palabra)
+    multiplicador = criterios.multiplicador_titulo
+    suma = multiplicador * sum(p.peso for p in en_titulo) + sum(p.peso for p in en_descripcion)
+    fraccion = min(1.0, suma / criterios.saturacion_palabras)
+    partes = []
+    if en_titulo:
+        veces = f" (×{multiplicador})" if multiplicador > 1 else ""
+        partes.append(f"En el título{veces}: " + ", ".join(p.nombre for p in en_titulo))
+    if en_descripcion:
+        partes.append("En la descripción: " + ", ".join(p.nombre for p in en_descripcion))
+    detalle = " · ".join(partes) if partes else "No menciona ninguna palabra clave"
     return Componente("palabras", maximo * fraccion, maximo, detalle)
 
 
