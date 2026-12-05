@@ -1,0 +1,11 @@
+# Namespace propio con Pod Security Admission en «restricted»: el clúster RECHAZA cualquier pod que
+# no sea no-root, sin capabilities y con seccomp. Es la red de seguridad si alguien edita un manifiesto.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: applyops
+  labels:
+    app.kubernetes.io/name: applyops
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted

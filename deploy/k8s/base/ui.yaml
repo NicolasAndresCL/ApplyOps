@@ -1,0 +1,115 @@
+# UI (NiceGUI), misma imagen que la API con otro entrypoint. Habla con la API solo por HTTP.
+# Una réplica: NiceGUI guarda el estado de cada sesión (websocket) en el proceso.
+apiVersion: v1
+kind: Service
+metadata:
+  name: ui
+  labels:
+    app.kubernetes.io/name: ui
+    app.kubernetes.io/component: frontend
+spec:
+  selector:
+    app.kubernetes.io/name: ui
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ui
+  labels:
+    app.kubernetes.io/name: ui
+    app.kubernetes.io/component: frontend
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ui
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ui
+        app.kubernetes.io/component: frontend
+    spec:
+      serviceAccountName: applyops
+      automountServiceAccountToken: false
+      # Un Service llamado «ui» inyectaría UI_PORT=tcp://… que choca con la config de la UI.
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: ui
+          image: applyops
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "applyops.adapters.inbound.ui.main"]
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: applyops-ui-config
+          env:
+            # El mismo token de la API: la UI lo manda desde el servidor, nunca al navegador.
+            - name: API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: applyops-secretos
+                  key: API_TOKEN
+            # Fijo para que el tema elegido sobreviva a un reinicio de pod.
+            - name: UI_STORAGE_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: applyops-secretos
+                  key: UI_STORAGE_SECRET
+          startupProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 4
+            failureThreshold: 3
+          # La UI no tiene /ready propio: «/» responde 200 cuando la app está lista.
+          # Si la API cae, la UI sigue siendo servible (muestra el error de conexión).
+          readinessProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 4
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 384Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            # NiceGUI guarda el almacenamiento de usuario en /app/.nicegui: con la raíz de solo
+            # lectura necesita un volumen escribible. emptyDir = se pierde al reiniciar el pod
+            # (solo las preferencias de tema; el secreto fijo mantiene válidas las cookies).
+            - name: nicegui
+              mountPath: /app/.nicegui
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: nicegui
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}

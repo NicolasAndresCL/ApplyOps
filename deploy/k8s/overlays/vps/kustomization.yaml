@@ -1,0 +1,54 @@
+# Overlay VPS (k3s del VPS). Completar los valores marcados con «COMPLETAR» antes de aplicar.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Imprescindible: el Secret lo genera ESTE overlay y, sin `namespace` aquí, nace sin namespace
+# (la base no lo cubre) y kustomize no lo reconoce como el Secret que referencian los pods
+# (no reescribe el hash del nombre). Se vio como CreateContainerConfigError.
+namespace: applyops
+
+resources:
+  - ../../base
+  - ingress-api.yaml
+  - networkpolicy-api-traefik.yaml
+
+secretGenerator:
+  - name: applyops-secretos
+    envs: [secretos.env]   # no versionado; ver secretos.env.example
+
+# La imagen sale de un registro: COMPLETAR newName con el tuyo (el tag lo hereda de la base).
+images:
+  - name: applyops
+    newName: ghcr.io/nicolasandrescl/applyops
+
+configMapGenerator:
+  - name: applyops-api-config
+    behavior: merge
+    literals:
+      # Fuera de localhost la API EXIGE token: sin API_TOKEN (>= 32) no arranca.
+      - API_EXIGIR_TOKEN=true
+      # Perfil real: ver patch-perfil.yaml (montado desde el Secret `applyops-perfil`).
+      - PERFIL_BUSQUEDA_PATH=perfil-privado/busqueda.yaml
+      - PERFIL_OPORTUNIDADES_PATH=perfil-privado/oportunidades.yaml
+      - PERFIL_CV_PATH=perfil-privado/perfil.yaml
+      - EMPRESAS_OBJETIVO_PATH=perfil-privado/empresas_objetivo.yaml
+
+patches:
+  - path: patch-perfil.yaml
+  - target:
+      kind: Ingress
+      name: ui
+    patch: |-
+      # COMPLETAR: dominio de la UI y el Secret TLS (creado a mano o por cert-manager).
+      - op: add
+        path: /spec/rules/0/host
+        value: applyops.COMPLETAR.example
+      - op: add
+        path: /spec/tls
+        value:
+          - hosts: [applyops.COMPLETAR.example]
+            secretName: applyops-tls
+      - op: add
+        path: /metadata/annotations
+        value:
+          traefik.ingress.kubernetes.io/router.entrypoints: websecure

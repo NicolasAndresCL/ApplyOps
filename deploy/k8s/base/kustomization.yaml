@@ -1,0 +1,35 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: applyops
+
+resources:
+  - namespace.yaml
+  - serviceaccount.yaml
+  - postgres.yaml
+  - api.yaml
+  - ui.yaml
+  - ingress.yaml
+  - networkpolicies.yaml
+
+# Etiquetas comunes SIN tocar los selectores (includeSelectors: false): cambiarlas después
+# del primer apply obligaría a recrear los Deployments (los selectores son inmutables).
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: applyops
+      app.kubernetes.io/managed-by: kustomize
+      app.kubernetes.io/version: "0.13.0"
+    includeSelectors: false
+
+# Un solo lugar para la versión de la imagen. Nunca `latest`. Los overlays pueden cambiar newName.
+images:
+  - name: applyops
+    newTag: "0.13.0"
+
+configMapGenerator:
+  - name: applyops-api-config
+    envs: [config.env]
+  - name: applyops-ui-config
+    envs: [ui.env]
+
+# El Secret `applyops-secretos` lo genera cada overlay desde su `secretos.env` (no versionado).
