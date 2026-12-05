@@ -47,3 +47,27 @@ cerraron). Si queda degradada varios ciclos, las ofertas cerradas de esa fuente 
   2. Ajustar `mapear_oferta` en el adaptador hasta que el contract test pase.
   3. PR con el fixture nuevo y la regresión.
 - Mientras tanto, la app sigue sirviendo las ofertas ya guardadas y las de las otras fuentes.
+
+## Alertas que llegan aquí
+
+Las cuatro salen de `deploy/prometheus/alertas.yml`, leyendo `GET /metrics`. El estado por fuente vive en memoria
+de la API: tras un reinicio, las fuentes figuran sin ciclo hasta que corren de nuevo.
+
+| Alerta | Dispara cuando | Primer paso |
+|---|---|---|
+| `ApplyOpsFuenteDatoViejo` | Una fuente habilitada lleva más de 24 h sin un ciclo (SLO de arriba). | ¿Corre la recolección programada? Ver el log `Recolección terminada`. |
+| `ApplyOpsFuenteNuncaCorrio` | Una fuente habilitada no ha corrido ni una vez en 25 h desde que arrancó la API. | Casi siempre `RECOLECCION_INTERVALO_HORAS=0` (o el de oportunidades): sin intervalo, nada corre solo. |
+| `ApplyOpsFuenteConError` | El último ciclo de la fuente terminó con error (o parcial) durante 12 h seguidas. | Seguir «Cómo diagnosticar» de arriba con el `motivo` del log. |
+| `ApplyOpsCircuitoAbierto` | El circuit breaker de la fuente sigue abierto tras 2 h: la app se la salta. | La fuente está caída o cambió su API; probarla a mano (paso 2). |
+
+Ver el estado tal como lo ve la app (necesita el token si la API lo exige):
+
+```bash
+curl -s -H "Authorization: Bearer $API_TOKEN" http://127.0.0.1:8000/fuentes
+```
+
+- `curl -s`: modo silencioso, sin barra de progreso.
+- `-H "Authorization: Bearer $API_TOKEN"`: la cabecera con el token (sale de la variable de entorno, no se escribe
+  en la línea).
+- Se espera un JSON con cada fuente: `habilitada`, su último ciclo (`ultima`, `ultima_en`) y `circuito_abierto_hasta`.
+  Si responde 401, el token no coincide con el de la API.

@@ -120,14 +120,16 @@ ApplyOps/
 ├── migrations/                  # Alembic; la URL sale de DATABASE_URL, nunca del .ini
 ├── perfil/                      # busqueda, perfil (CV), catalogo_servicios, oportunidades y empresas_objetivo: .example versionados; los reales no
 ├── assets/temas/                # imágenes de los personajes: NO versionadas (derechos de autor)
-├── scripts/                     # ci_local.ps1 (clon del CI) · importar_temas_jaime.ps1 · k8s_probar.sh (k3s efímero)
+├── scripts/                     # ci_local.ps1 (clon del CI) · importar_temas_jaime.ps1 · k8s_probar.sh (k3s efímero) · probar_respaldo.sh
 ├── deploy/k8s/                  # Kustomize: base + overlays local (k3s en Docker) y vps; ver su README
+├── deploy/respaldos/            # respaldar.sh (pg_dump verificado, checksum, rotación) y restaurar.sh
+├── deploy/prometheus/           # alertas.yml (9 alertas con runbook) y alertas_test.yml (promtool)
 ├── infra/terraform/github/      # ruleset de `main` como código (PR + checks + squash); ver su README
 ├── infra/jenkins/               # controller Jenkins reproducible (JCasC, plugins fijados) para el Jenkinsfile
 ├── Jenkinsfile                  # mismo pipeline que el CI de Actions, con agentes Docker efímeros
 ├── tests/{unit,integration,ui}  # ui: NiceGUI simulado contra la API real sobre fakes
 ├── docs/adr/                    # 0001 fuentes legítimas y clic humano · 0002 scoring explicable · 0003 embudo sin contacto automatizado · 0004 seguimiento de postulaciones · 0005 contratos y MRR · 0006 CV y carta con hechos verificables · 0007 fuentes de oportunidades y scoring · 0008 más fuentes y dedupe · 0009 exponer la API · 0010 infraestructura como código · 0011 idioma inferido
-├── docs/runbooks/               # fuente-sin-datos · api-rechaza-peticiones (401/429)
+├── docs/runbooks/               # fuente-sin-datos · api-rechaza-peticiones (401/429) · api-caida · api-errores-5xx · respaldos
 ├── Dockerfile                   # multi-stage, no-root, HEALTHCHECK a /health
 └── docker-compose.yml           # api + PostgreSQL 16 con healthcheck; migra al arrancar
 ```
@@ -159,6 +161,10 @@ Abre <http://127.0.0.1:8080> y pulsa **Recolectar ahora**. El contenedor de la A
 `docker compose down` baja el stack y **conserva** la base de datos; `docker compose down -v`
 **la borra**.
 
+**Respaldos**: `docker compose --profile respaldo run --rm respaldo` deja un `pg_dump` verificado, con su `.sha256`,
+en `respaldos/` (gitignored: trae datos personales) y conserva los 14 más nuevos. Cómo programarlo, restaurar y
+hacer el simulacro mensual: [docs/runbooks/respaldos.md](docs/runbooks/respaldos.md).
+
 ## Desplegar en Kubernetes, Terraform y Jenkins
 
 Compose sigue siendo la forma de trabajar en local. Para el VPS y para CI hay tres piezas más
@@ -171,6 +177,10 @@ Compose sigue siendo la forma de trabajar en local. Para el VPS y para CI hay tr
 | **Jenkins** (`Jenkinsfile`, `infra/jenkins/`) | El mismo pipeline que Actions (lint → tests con PostgreSQL → imagen arranca → infraestructura), con agentes Docker efímeros, en un controller local reproducible (JCasC, plugins fijados). | Linter declarativo y builds reales en el controller local (`127.0.0.1:8090`). | [infra/jenkins/README.md](infra/jenkins/README.md) |
 
 GitHub Actions sigue siendo el CI que decide el merge; Jenkins es la paridad self-hosted.
+
+**Alertas** (`deploy/prometheus/alertas.yml`): API caída o sin raspar, tasa de 5xx, fuente con dato viejo, que nunca
+corrió, con error sostenido o con el circuito abierto, y respaldo viejo o inexistente. Cada una enlaza su runbook
+(`docs/runbooks/`) y tiene tests de `promtool` con un caso que dispara y otro que no.
 
 **Imagen publicada**: cada tag `vX.Y.Z` dispara dos workflows, `release.yml` (la release con las notas del CHANGELOG) e
 `imagen.yml`, que construye la imagen, comprueba que trae la versión del tag, que no lleva el perfil real ni `.env`
@@ -418,8 +428,9 @@ nuevo con Python 3.14 (el runner solo ve lo versionado):
    `/health` en 200, la UI responde y `down -v`.
 
 El CI de Actions suma el job **«Infraestructura como código»**, en paralelo con el lint: renderiza los dos
-overlays de Kubernetes y los valida con `kubeconform -strict` contra la API 1.34, y pasa `terraform fmt -check`,
-`validate` y `tflint`. El despliegue real en k3s se prueba con `scripts/k8s_probar.sh` (no corre en CI: un clúster
+overlays de Kubernetes y los valida con `kubeconform -strict` contra la API 1.34, corre `promtool check` y los tests
+de las alertas, pasa shellcheck y `scripts/probar_respaldo.sh` (respalda, rota, borra la base, restaura y compara
+una huella por tabla y el esquema), y pasa `terraform fmt -check`, `validate` y `tflint`. El despliegue real en k3s se prueba con `scripts/k8s_probar.sh` (no corre en CI: un clúster
 por PR sería lento y no aporta más que el render validado).
 
 Prueba punta a punta del 2026-11-25 contra la API real: **239 ofertas** recolectadas en ~7 s, segunda

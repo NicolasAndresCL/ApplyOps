@@ -2,6 +2,7 @@
 #   docker compose up -d --build --wait   # levanta y espera los healthchecks
 #   docker compose down                   # baja; conserva los datos
 #   docker compose down -v                # baja y BORRA la base de datos
+#   docker compose --profile respaldo run --rm respaldo   # un respaldo (docs/runbooks/respaldos.md)
 name: applyops
 
 services:
@@ -97,6 +98,30 @@ services:
       retries: 3
     depends_on:
       api:
+        condition: service_healthy
+
+  respaldo:
+    # Solo con el perfil: `up` no lo levanta. Corre una vez y termina (cron en el VPS, ver el runbook).
+    # Misma imagen que la base: el pg_dump es de la misma versión que el servidor.
+    image: postgres:16-alpine
+    profiles: ["respaldo"]
+    entrypoint: ["sh", "/scripts/respaldar.sh"]
+    environment:
+      PGHOST: db
+      PGUSER: applyops
+      PGPASSWORD: ${POSTGRES_PASSWORD:?definir POSTGRES_PASSWORD en .env}
+      PGDATABASE: applyops
+      RESPALDOS_DIR: /respaldos
+      RESPALDOS_CONSERVAR: ${RESPALDOS_CONSERVAR:-14}
+      # Opcional: archivo .prom para el textfile collector de node_exporter (alerta de respaldo viejo).
+      RESPALDOS_METRICAS: ${RESPALDOS_METRICAS:-}
+    volumes:
+      - ./deploy/respaldos:/scripts:ro
+      # Los respaldos traen datos personales: carpeta gitignored y fuera de la imagen. En el VPS, idealmente
+      # en otro disco o sincronizada fuera del servidor (un respaldo en el mismo disco no sobrevive al disco).
+      - ${RESPALDOS_DIR_HOST:-./respaldos}:/respaldos
+    depends_on:
+      db:
         condition: service_healthy
 
 volumes:
