@@ -125,6 +125,15 @@ class TestSueldo:
         puntos, _ = _componente(puntuar(solo_tope, un_perfil(sueldo_minimo_usd=None)), "sueldo")
         assert puntos == 15
 
+    def test_sin_minimo_en_perfil_no_inventa_uno(self) -> None:
+        # Sourcery, PR #8: «Desde USD 100: sobre tu mínimo» con un perfil que no tiene mínimo.
+        solo_piso = una_oferta(sueldo_min_usd=100, sueldo_max_usd=None)
+        puntos, detalle = _componente(
+            puntuar(solo_piso, un_perfil(sueldo_minimo_usd=None)), "sueldo"
+        )
+        assert puntos == 15
+        assert detalle == "Desde USD 100 (sin mínimo definido)"
+
 
 class TestSeniorityEIdioma:
     @pytest.mark.parametrize(

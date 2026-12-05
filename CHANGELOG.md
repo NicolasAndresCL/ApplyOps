@@ -6,6 +6,13 @@ Todos los cambios relevantes de ApplyOps. Formato
 
 ## [Sin publicar]
 
+### Corregido
+
+- `DATABASE_URL` con `?options=…` (por ejemplo un `search_path`) ya no pierde esas opciones: el tope de consulta se
+  suma a ellas en vez de pisarlas (Sourcery, revisión tardía del PR #8).
+- Una oferta «desde USD X» con un perfil sin sueldo mínimo decía «sobre tu mínimo»; ahora dice «(sin mínimo
+  definido)», como los demás casos sin mínimo. El puntaje no cambia.
+
 ## [0.14.0] — 2026-12-05
 
 La imagen de la app se publica sola con cada tag en GHCR, verificada y sin datos personales: el despliegue en el VPS
