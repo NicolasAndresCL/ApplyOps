@@ -17,3 +17,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # Python se sube como una migración completa (pyproject, CI, Jenkinsfile, venv y Dockerfile a la vez),
+      # no solo en la imagen: con solo el Dockerfile en 3.15, producción correría una versión que los tests no
+      # prueban. Los PARCHES sí llegan: el Dockerfile fija `3.14.X-slim` (no `3.14-slim`, que un host con la
+      # etiqueta en caché reutilizaría sin bajar el parche) y Dependabot abre un PR por cada 3.14.X nuevo.
+      - dependency-name: python
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
