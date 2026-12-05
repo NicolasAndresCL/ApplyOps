@@ -150,7 +150,9 @@ _ETIQUETA_HTML = re.compile(r"<[^>]+>")
 _INGLES = r"(?:ingl[eéê]s|english)"
 _REQUISITO_ES = (
     r"(?:avanzad[oa]s?|avançad[oa]s?|intermedi[oa]|intermediário|fluid[oa]|fluente|conversacional|"
-    r"excluyente|requisito|indispensable|obligatori[oa]|nativ[oa]|b2|c1|c2|negociable|dominio)"
+    r"excluyente|requisito|indispensable|obligatori[oa]|nativ[oa]|b2|c1|c2|negociable|dominio|"
+    # Escritos en inglés dentro de un texto en español («Fluent English», «English is required»).
+    r"fluent|required|advanced|proficien\w*|upper[- ]intermediate)"
 )
 _EXIGE_INGLES = re.compile(
     rf"{_INGLES}[^.\n]{{0,60}}?\b{_REQUISITO_ES}\b"
@@ -162,10 +164,14 @@ _EXIGE_ESPANOL = re.compile(
     r"|\b(?:fluen\w*|native|proficien\w*|bilingual)\b[^.\n]{0,30}?spanish"
     r"|\bin spanish\b"
 )
-# Lo deseable no es requisito, y leer documentación en inglés (o un B1) no es «pedir inglés».
+# Lo deseable no es requisito, y leer documentación en inglés (o un B1) no es «pedir inglés». Las
+# negaciones tampoco («no excluyente», «no se requiere», «not required»; revisión Sourcery, PR #28).
 _NO_ES_REQUISITO = re.compile(
     r"deseable|desejável|valorable|\bplus\b|nice to have|bonus|preferred"
     r"|lectura|\bleer\b|reading|b[aá]sico|\bb1\b|\ba2\b"
+    r"|\bno (?:es )?excluyente|\bno se (?:requiere|exige|pide)|\bno (?:es )?(?:un )?requisito"
+    r"|\bno (?:es )?(?:necesari|obligatori)|não (?:é )?(?:necessári|obrigatóri|exigid)"
+    r"|\bnot (?:required|mandatory|necessary)|\bopcional|\boptional"
 )
 
 

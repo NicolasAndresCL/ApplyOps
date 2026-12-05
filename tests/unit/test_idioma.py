@@ -82,11 +82,42 @@ def test_escrita_en_ingles_pero_exige_espanol_pide_espanol(requisito: str) -> No
 
 
 def test_espanol_como_plus_no_cambia_nada() -> None:
-    assert inferir_idioma("Backend Engineer", f"{EN} Spanish is a plus.") == "en"
+    # «Fluent Spanish» ya calza con la regla de exigir español: solo el «plus» la anula.
+    assert inferir_idioma("Backend Engineer", f"{EN} Fluent Spanish is a plus.") == "en"
+
+
+@pytest.mark.parametrize(
+    "mencion",
+    [
+        "No se requiere inglés avanzado.",
+        "Inglés avanzado no excluyente.",
+        "El inglés avanzado no es un requisito.",
+        "Inglés avanzado opcional.",
+    ],
+)
+def test_ingles_negado_no_es_pedir_ingles(mencion: str) -> None:
+    # Revisión Sourcery, PR #28: cada frase trae «avanzado»; sin las negaciones pedía inglés.
+    assert inferir_idioma("Ingeniero de Software", f"{ES} {mencion}") == "es"
+
+
+def test_espanol_negado_no_es_pedir_espanol() -> None:
+    assert inferir_idioma("Backend Engineer", f"{EN} Fluent Spanish is not required.") == "en"
+
+
+@pytest.mark.parametrize(
+    "requisito", ["Fluent English.", "English is required.", "Advanced English."]
+)
+def test_requisito_de_ingles_escrito_en_ingles_dentro_de_un_texto_en_espanol(
+    requisito: str,
+) -> None:
+    assert inferir_idioma("Ingeniero de Software", f"{ES} {requisito}") == "en"
 
 
 def test_ignora_las_etiquetas_html() -> None:
-    con_html = EN.replace(". ", ".</p><p class='es la el los'>")
+    # El atributo trae más palabras en español que el texto en inglés: si contara, ganaría (o
+    # empataría) el español.
+    atributo = " ".join(["de la el los que con para por una del las"] * 3)
+    con_html = f"<p data-x='{atributo}'>{EN}</p>"
     assert inferir_idioma("Backend Engineer", con_html) == "en"
 
 

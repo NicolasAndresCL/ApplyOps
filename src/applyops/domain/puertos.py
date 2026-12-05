@@ -76,7 +76,8 @@ class FiltroOfertas:
     `None` las trae todas (solo re-puntuar, que debe recorrerlas sin excepción).
 
     `idioma`: código ISO 639-1 que pide la oferta (`es`, `en`, `pt`),
-    `IDIOMA_NO_INDICA` para las que no lo publican, o `None` para no filtrar.
+    `IDIOMA_NO_INDICA` para las que no lo publican ni lo dejan inferir (ADR 0011), o `None`
+    para no filtrar. Las inferidas cuentan en su idioma.
     Va al final para no correr la posición de `limite` (revisión Sourcery, PR #6), y
     un valor fuera de `IDIOMAS_FILTRO` falla al construir: un filtro inválido no
     puede parecer una lista vacía válida.

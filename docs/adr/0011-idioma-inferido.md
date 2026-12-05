@@ -20,9 +20,12 @@ viene con `lang: en`.
   propias de cada idioma (las compartidas entre español y portugués no cuentan) y solo responde con un mínimo de
   evidencia y una ventaja clara; si no, `None` («no indica»). Después revisa si el texto **exige** el otro idioma
   (inglés con «avanzado», «B2», «excluyente», «bilingüe»…; español «fluent», «native», «in Spanish»), salvo que la
-  mención sea «deseable» o de lectura técnica.
+  mención sea «deseable», de lectura técnica o negada («no excluyente», «not required»). Un requisito escrito en
+  inglés dentro de un texto en español («Fluent English») también cuenta (revisión Sourcery, PR #28).
 - **Marcar lo inferido**: `Oferta.idioma_inferido` (columna nueva, migración 0010). La API lo expone, la UI muestra
   «Inglés (inferido)» y el detalle del puntaje dice «en (inferido)». Puntúa y filtra igual que un idioma publicado.
+  El filtro «no indica» deja solo las que no tienen idioma ni publicado ni inferido: es «no sabemos», no «la fuente
+  no lo dijo».
 - **Lo publicado manda**: solo se infiere cuando la fuente no trae idioma.
 - **Lo ya guardado** se rellena en la migración 0010 con la misma función; el arranque re-puntúa después.
 

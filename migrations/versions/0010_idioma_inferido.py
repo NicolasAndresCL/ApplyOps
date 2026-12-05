@@ -47,7 +47,10 @@ def upgrade() -> None:
         "SELECT clave, titulo, descripcion FROM ofertas WHERE clave IN :claves"
     ).bindparams(sa.bindparam("claves", expanding=True))
     actualizar = sa.text(
-        "UPDATE ofertas SET idioma = :idioma, idioma_inferido = :inferido WHERE clave = :clave"
+        # `idioma IS NULL` otra vez: si algo publicó un idioma real entre la lectura y la escritura,
+        # gana el publicado (revisión Sourcery, PR #28).
+        "UPDATE ofertas SET idioma = :idioma, idioma_inferido = :inferido"
+        " WHERE clave = :clave AND idioma IS NULL"
     )
     for inicio in range(0, len(pendientes), LOTE):
         filas = conexion.execute(leer, {"claves": pendientes[inicio : inicio + LOTE]}).all()

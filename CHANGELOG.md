@@ -13,6 +13,9 @@ Todos los cambios relevantes de ApplyOps. Formato
   B2 excluyente» pide inglés; «inglés deseable» o de lectura técnica, no). Ante la duda responde «no indica». Queda
   marcado (`idioma_inferido` en la API, «Inglés (inferido)» en la UI y en el desglose del puntaje) y lo publicado
   por la fuente siempre manda. Medido contra 96 ofertas de Get on Board con idioma publicado: 90 coincidencias.
+  Las negaciones no cuentan como requisito («no excluyente», «no se requiere», «not required») y un requisito escrito
+  en inglés dentro de un texto en español («Fluent English») sí (revisión Sourcery, PR #28). El filtro «no indica»
+  deja las que ni publican ni permiten inferir el idioma.
 - Migración **0010**: columna `ofertas.idioma_inferido` y relleno de lo ya recolectado con la misma función.
 
 ### Corregido

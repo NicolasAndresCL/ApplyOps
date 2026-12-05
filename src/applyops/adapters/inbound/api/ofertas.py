@@ -37,7 +37,10 @@ def listar_ofertas(
     incluir_vencidas: bool = False,
     idioma: Annotated[
         Literal["es", "en", "pt", "no_indica"] | None,
-        Query(description="Idioma que pide la oferta; `no_indica` = sin idioma publicado."),
+        Query(
+            description="Idioma que pide la oferta, publicado o inferido (`idioma_inferido`); "
+            "`no_indica` = ni la fuente lo publica ni el texto permite inferirlo."
+        ),
     ] = None,
     limite: Annotated[int, Query(ge=1, le=500)] = 50,
 ) -> list[OfertaResumenSalida]:
@@ -46,7 +49,8 @@ def listar_ofertas(
     La misma vacante en varias fuentes sale una vez; `tambien_en` lista las otras publicaciones.
 
     Las vencidas (su fuente ya no las publica) no salen salvo `incluir_vencidas=true`.
-    `idioma` deja solo las que piden ese idioma (o, con `no_indica`, las que no lo dicen).
+    `idioma` deja solo las que piden ese idioma (publicado o inferido; con `no_indica`, las que
+    no lo dicen ni permiten inferirlo).
     """
     filtro = FiltroOfertas(
         min_puntaje=min_puntaje,
