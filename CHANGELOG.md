@@ -10,6 +10,9 @@ Todos los cambios relevantes de ApplyOps. Formato
 - (patch) **Tests de UI estables con la máquina ocupada**: `should_see` espera hasta ~3 s (antes 0,3 s) a que la vista
   se repinte tras una llamada a la API. `test_cerrar_con_motivo_y_seguir_anotando` fallaba ~2 de 5 corridas con builds
   de Docker en paralelo.
+- (patch) **Licitaciones y encargos con el mismo puntaje salen por fecha**: a igual puntaje y cierre, la bandeja muestra
+  primero la publicada más reciente (antes, por clave: casi al azar). Los encargos freelance de Get on Board no traen
+  cierre ni monto y empataban mucho: 9 de 32 quedaron en 80 en la primera recolección real.
 
 ## [0.12.0] — 2026-12-04
 

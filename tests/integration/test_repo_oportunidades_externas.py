@@ -2,9 +2,10 @@
 
 Cubre la idempotencia, que releer no pisa la primera vez vista ni el vínculo con el embudo, el
 vencimiento por fuente, el orden y los filtros de la bandeja, las fechas con zona y el recorte de
-textos largos. La 0008 se compara contra los modelos en `test_repo_sqlalchemy.py`.
+textos largos. La 0008 se compara contra los modelos en `test_repo_sqlalchemy.py`. Desde el
+2026-12-05 también el desempate por fecha de publicación cuando no hay cierre.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
 
 from __future__ import annotations
@@ -143,6 +144,21 @@ def test_listar_ordena_filtra_y_limita(repo: RepoOportunidadesExternasSqlAlchemy
     assert len(ids(limite=2)) == 2
     assert ids(min_puntaje=101) == []
     assert ids(fuente="getonboard_freelance") == []
+
+
+def test_a_igual_puntaje_y_sin_cierre_gana_la_publicada_mas_reciente(
+    repo: RepoOportunidadesExternasSqlAlchemy,
+) -> None:
+    # Los encargos freelance no traen cierre: sin este desempate salían por clave (azar).
+    vieja = una_externa(id_externo="a", cierra_en=None, publicada_en=AHORA - timedelta(days=9))
+    nueva = una_externa(id_externo="b", cierra_en=None, publicada_en=AHORA - timedelta(days=1))
+    sin_fecha = una_externa(id_externo="c", cierra_en=None, publicada_en=None)
+    repo.guardar([_puntuada(x) for x in (sin_fecha, vieja, nueva)])
+
+    listadas = repo.listar(FiltroOportunidades())
+
+    assert len({x.puntaje.total for x in listadas}) == 1, "el test supone el mismo puntaje"
+    assert [x.oportunidad.id_externo for x in listadas] == ["b", "a", "c"]
 
 
 def test_listar_incluye_vencidas_solo_si_se_piden(

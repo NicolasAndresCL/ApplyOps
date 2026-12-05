@@ -11,6 +11,9 @@ las devuelve sin zona: al leer se les vuelve a poner UTC. Los textos se recortan
 columna para que una fuente verbosa no tumbe el guardado en PostgreSQL.
 
 Desde la 0.12.0 `listar` aplica `vistas_desde` sobre `vista_por_primera_vez`, antes del límite.
+Orden de `listar`: puntaje desc → cierra antes → publicada más reciente → clave. La fecha de
+publicación desempata los encargos freelance, que casi nunca traen cierre ni monto y empataban
+en el mismo puntaje (9 de 32 en 80 en la primera recolección real).
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
@@ -90,6 +93,7 @@ class RepoOportunidadesExternasSqlAlchemy:
         consulta = consulta.order_by(
             OportunidadExternaFila.puntaje.desc(),
             OportunidadExternaFila.cierra_en.asc().nulls_last(),
+            OportunidadExternaFila.publicada_en.desc().nulls_last(),
             OportunidadExternaFila.clave,
         ).limit(filtro.limite)
         with self._sesiones() as sesion:
