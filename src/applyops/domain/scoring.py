@@ -14,6 +14,9 @@ Dos reglas de diseño:
   presencial fuera de los países aceptados) queda con total 0 pero conserva el
   desglose, para que se pueda revisar por qué se descartó.
 
+Un idioma deducido del texto (`Oferta.idioma_inferido`, 0.15.0) puntúa igual que uno publicado,
+pero el detalle lo marca «(inferido)».
+
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
 
@@ -202,6 +205,8 @@ def _idioma(oferta: Oferta, perfil: PerfilBusqueda) -> Componente:
     maximo = perfil.pesos.idioma
     if oferta.idioma is None:
         return Componente("idioma", maximo, maximo, "Idioma no especificado")
+    # «(inferido)»: el idioma lo dedujo ApplyOps del texto; puede equivocarse (domain.idioma).
+    origen = " (inferido)" if oferta.idioma_inferido else ""
     if oferta.idioma in perfil.idiomas:
-        return Componente("idioma", maximo, maximo, oferta.idioma)
-    return Componente("idioma", 0.0, maximo, f"{oferta.idioma}: no está en tus idiomas")
+        return Componente("idioma", maximo, maximo, f"{oferta.idioma}{origen}")
+    return Componente("idioma", 0.0, maximo, f"{oferta.idioma}{origen}: no está en tus idiomas")

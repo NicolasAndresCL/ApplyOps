@@ -5,7 +5,10 @@ Cada adaptador traduce el formato de su fuente a `Oferta`; el resto del sistema
 validan al construir, así un dato roto falla en el adaptador que lo produjo y
 no tres capas más adentro.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-11-25
+Desde la 0.15.0 `idioma_inferido` dice si el idioma lo dedujo ApplyOps del texto
+(`domain.idioma`) porque la fuente no lo publicaba.
+
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
 
 from __future__ import annotations
@@ -42,8 +45,9 @@ class Oferta:
     """Una oferta tal como la publicó la fuente, ya normalizada.
 
     Los sueldos van en USD brutos mensuales; `None` significa que la oferta no
-    lo publica (no que sea cero). `idioma` es un código ISO 639-1 o `None` si la
-    fuente no lo especifica.
+    lo publica (no que sea cero). `idioma` es el que PIDE la oferta, en código
+    ISO 639-1, o `None` si no se sabe; `idioma_inferido` = lo dedujo ApplyOps del
+    texto (la fuente no lo publicaba).
     """
 
     fuente: str
@@ -61,6 +65,7 @@ class Oferta:
     publicada_en: datetime | None = None
     # Cuándo la fuente dice que la oferta expira (Himalayas: `expiryDate`). None = no lo informa.
     vence_en: datetime | None = None
+    idioma_inferido: bool = False
 
     def __post_init__(self) -> None:
         for campo in ("fuente", "id_externo", "titulo", "url"):

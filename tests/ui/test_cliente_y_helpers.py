@@ -14,6 +14,7 @@ from applyops.adapters.inbound.ui.cliente import ApiNoDisponibleError, ApiRechaz
 from applyops.adapters.inbound.ui.vistas import (
     entrada_desde_formulario,
     fila_bandeja,
+    texto_idioma,
     texto_sueldo,
     tramo,
 )
@@ -122,3 +123,10 @@ def test_entrada_desde_formulario_normaliza() -> None:
         "modalidad": "desconocida", "paises": ["Chile", "Perú"], "sueldo_min_usd": 2000,
         "sueldo_max_usd": None, "seniority": None, "idioma": "en",
     }  # fmt: skip
+
+
+def test_texto_idioma_marca_lo_inferido() -> None:
+    assert texto_idioma({"idioma": "en", "idioma_inferido": True}) == "Inglés (inferido)"
+    assert texto_idioma({"idioma": "pt", "idioma_inferido": False}) == "Portugués"
+    assert texto_idioma({"idioma": None}) == "No indica"
+    assert texto_idioma({}, sin_dato="Idioma no indicado") == "Idioma no indicado"

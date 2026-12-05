@@ -1,6 +1,7 @@
 """Repositorio SQLAlchemy contra una base real (SQLite o PostgreSQL según el entorno).
 
-Desde la 0.15.0 cubre `actualizar_puntajes` (solo el puntaje, por tandas) y `listar` sin límite.
+Desde la 0.15.0 cubre `actualizar_puntajes` (solo el puntaje, por tandas), `listar` sin límite,
+`idioma_inferido` y la migración 0010 que infiere el idioma de lo ya guardado.
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
@@ -52,7 +53,7 @@ def test_las_migraciones_coinciden_con_los_modelos(motor: Engine) -> None:
 
 
 def test_ida_y_vuelta_conserva_todos_los_campos(repo: RepoOfertasSqlAlchemy) -> None:
-    original = _puntuada(paises=("Chile", "Perú"), idioma="en")
+    original = _puntuada(paises=("Chile", "Perú"), idioma="en", idioma_inferido=True)
     assert repo.guardar([original]) == 1
     leida = repo.obtener(original.oferta.clave)
 
@@ -358,3 +359,46 @@ def test_listar_sin_limite_trae_todas(repo: RepoOfertasSqlAlchemy) -> None:
     repo.guardar([_puntuada(id_externo=str(i)) for i in range(60)])
     assert len(repo.listar(FiltroOfertas())) == 50
     assert len(repo.listar(FiltroOfertas(limite=None))) == 60
+
+
+_EN = (
+    "We are looking for a backend engineer to join our team. You will work with Python and our "
+    "platform, with strong skills and years of experience in the cloud for this role."
+)
+
+
+def test_la_migracion_0010_infiere_el_idioma_de_lo_ya_recolectado(
+    repo: RepoOfertasSqlAlchemy, motor: Engine
+) -> None:
+    repo.guardar(
+        [
+            _puntuada(id_externo="sin", idioma=None, descripcion=_EN),
+            _puntuada(id_externo="publicado", idioma="pt", descripcion=_EN),
+            _puntuada(id_externo="dudosa", idioma=None, descripcion="Python y Docker."),
+        ]
+    )
+    _migrar(motor, "0009", subir=False)
+    with motor.connect() as c:
+        assert "idioma_inferido" not in {f["name"] for f in inspect(c).get_columns("ofertas")}
+
+    _migrar(motor, "0010", subir=True)
+    leidas = {k: repo.obtener(f"falsa:{k}").oferta for k in ("sin", "publicado", "dudosa")}
+    assert (leidas["sin"].idioma, leidas["sin"].idioma_inferido) == ("en", True)
+    assert (leidas["publicado"].idioma, leidas["publicado"].idioma_inferido) == ("pt", False)
+    assert (leidas["dudosa"].idioma, leidas["dudosa"].idioma_inferido) == (None, False)
+
+
+def test_la_migracion_0010_al_bajar_borra_solo_lo_inferido(
+    repo: RepoOfertasSqlAlchemy, motor: Engine
+) -> None:
+    repo.guardar(
+        [
+            _puntuada(id_externo="inferido", idioma="en", idioma_inferido=True),
+            _puntuada(id_externo="publicado", idioma="en"),
+        ]
+    )
+    _migrar(motor, "0009", subir=False)
+    with motor.connect() as c:
+        idiomas = dict(c.execute(text("SELECT clave, idioma FROM ofertas")).all())
+    assert idiomas == {"falsa:inferido": None, "falsa:publicado": "en"}
+    _migrar(motor, "0010", subir=True)

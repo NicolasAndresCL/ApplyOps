@@ -149,6 +149,15 @@ class TestSeniorityEIdioma:
         puntos, _ = _componente(puntuar(una_oferta(idioma=idioma), un_perfil()), "idioma")
         assert puntos == esperado
 
+    def test_el_idioma_inferido_puntua_igual_pero_lo_dice(self) -> None:
+        inferida = una_oferta(idioma="pt", idioma_inferido=True)
+        puntos, detalle = _componente(puntuar(inferida, un_perfil()), "idioma")
+        assert (puntos, detalle) == (0, "pt (inferido): no está en tus idiomas")
+        puntos, detalle = _componente(
+            puntuar(una_oferta(idioma="en", idioma_inferido=True), un_perfil()), "idioma"
+        )
+        assert (puntos, detalle) == (5, "en (inferido)")
+
 
 class TestTotal:
     def test_suma_componentes_y_redondea(self) -> None:
