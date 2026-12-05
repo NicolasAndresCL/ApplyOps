@@ -362,7 +362,8 @@ ofertas cargadas a mano nunca vencen.
 **Oportunidades de Servicios** (`perfil/oportunidades.yaml`, [ADR 0007](docs/adr/0007-fuentes-de-oportunidades-y-scoring.md)):
 palabras clave 50 (con peso y sinónimos; una palabra en el **título** pesa `multiplicador_titulo` veces más,
 ×2 por defecto, porque el título dice de qué es el encargo y la descripción suele listar todo el stack), monto
-dentro de tu rango por moneda 25, días hasta el cierre 15 y región 10. Lo desconocido vale la mitad; una palabra excluida en el título o un tipo de licitación no permitido
+dentro de tu rango por moneda 25, días hasta el cierre 15 y región 10. Cambiar los criterios y reiniciar la API
+re-puntúa todo lo guardado; cada recolección re-puntúa además lo vigente que no trajo. Lo desconocido vale la mitad; una palabra excluida en el título o un tipo de licitación no permitido
 la descarta con su motivo.
 
 ## Variables de entorno

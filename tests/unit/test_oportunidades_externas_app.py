@@ -3,9 +3,11 @@
 Congela: el candado, la fuente no configurada que no se ejecuta, la degradación por fuente, el
 vencimiento solo con resultado completo, la idempotencia, y que «llevar al embudo» crea prospecto
 y oportunidad una sola vez, no convierte monedas, deja el origen en la nota y conserva el vínculo
-tras otra recolección. Nada de esto contacta a nadie (ADR 0003).
+tras otra recolección. Nada de esto contacta a nadie (ADR 0003). Desde la 0.14.0, re-puntuar: lo
+que una recolección no trajo se puntúa de nuevo con los criterios y el día actuales, solo el
+puntaje, solo lo vigente y solo lo que cambió, bajo el mismo candado.
 
-Refactor: Nicolás Cano Leal / Fecha: 2026-12-02
+Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
 
 from __future__ import annotations
@@ -235,6 +237,113 @@ def test_estado_de_las_fuentes_antes_y_despues_de_recolectar() -> None:
     assert despues["getonboard_freelance"].ultima is not None
     assert despues["getonboard_freelance"].ultima.estado == "ok"
     assert despues["getonboard_freelance"].ultima_en == AHORA
+
+
+# --- re-puntuar --------------------------------------------------------------------------------
+
+
+class _RepoQueAnota(RepoOportunidadesEnMemoria):
+    """Anota qué claves se re-puntuaron en cada llamada a `actualizar_puntajes`."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.repuntuadas: list[set[str]] = []
+
+    def actualizar_puntajes(self, puntajes):  # type: ignore[no-untyped-def]
+        self.repuntuadas.append(set(puntajes))
+        return super().actualizar_puntajes(puntajes)
+
+
+def _guardar_con(repo: RepoOportunidadesEnMemoria, *externas) -> None:  # type: ignore[no-untyped-def]
+    """Deja las externas guardadas y puntuadas con los criterios de prueba de siempre."""
+    RecolectarOportunidades(
+        [FuenteOportunidadesFalsa("mercadopublico", list(externas))],
+        repo,
+        un_criterios(),
+        reloj=lambda: AHORA,
+    ).ejecutar()
+
+
+def test_una_recoleccion_re_puntua_lo_que_su_fuente_no_trajo() -> None:
+    # El caso de Sourcery (PR #23): con criterios nuevos, una fuente sin configurar (o parcial, o
+    # caída) no trae su oportunidad, y antes quedaba con el puntaje de los criterios viejos.
+    repo = RepoOportunidadesEnMemoria()
+    _guardar_con(repo, una_externa())
+    assert repo.obtener("mercadopublico:1000-1-LE26").puntaje.total == 100
+
+    nuevos = un_criterios(palabras_excluidas=("software",))
+    sin_ticket = FuenteOportunidadesFalsa("mercadopublico", configurada=False)
+    RecolectarOportunidades([sin_ticket], repo, nuevos, reloj=lambda: AHORA).ejecutar()
+
+    guardada = repo.obtener("mercadopublico:1000-1-LE26")
+    assert guardada.puntaje.total == 0
+    assert guardada.descartada_motivo == "El título contiene «software»"
+
+
+def test_re_puntuar_solo_cambia_el_puntaje() -> None:
+    repo = RepoOportunidadesEnMemoria()
+    _guardar_con(repo, una_externa())
+    repo.marcar_en_embudo("mercadopublico:1000-1-LE26", "op-1")
+    antes = repo.obtener("mercadopublico:1000-1-LE26")
+
+    despues_de = AHORA + timedelta(days=8)  # quedan 2 días de los 10: el plazo baja
+    recolector = RecolectarOportunidades([], repo, un_criterios(), reloj=lambda: despues_de)
+    assert recolector.repuntuar() == 1
+
+    ahora = repo.obtener("mercadopublico:1000-1-LE26")
+    assert ahora.puntaje.total < antes.puntaje.total
+    assert (ahora.vista_por_primera_vez, ahora.vista_por_ultima_vez) == (
+        antes.vista_por_primera_vez,
+        antes.vista_por_ultima_vez,
+    )
+    assert (ahora.oportunidad_embudo_id, ahora.vencida_en) == ("op-1", None)
+
+
+def test_re_puntuar_no_escribe_lo_que_no_cambio_ni_lo_vencido() -> None:
+    repo = _RepoQueAnota()
+    _guardar_con(repo, una_externa(), una_externa(id_externo="2"))
+    repo.marcar_vencidas("mercadopublico", ["mercadopublico:1000-1-LE26"], AHORA)
+
+    recolector = RecolectarOportunidades(
+        [], repo, un_criterios(palabras_excluidas=("software",)), reloj=lambda: AHORA
+    )
+    assert recolector.repuntuar() == 1
+    assert repo.repuntuadas[-1] == {"mercadopublico:1000-1-LE26"}, "la vencida no se toca"
+    assert repo.obtener("mercadopublico:2").puntaje.total == 100, "la vencida conserva el suyo"
+
+    assert recolector.repuntuar() == 0, "con los mismos criterios y día, nada cambia"
+
+
+def test_lo_que_trajo_el_ciclo_no_se_re_puntua_otra_vez() -> None:
+    repo = _RepoQueAnota()
+    _guardar_con(repo, una_externa(id_externo="vieja"))
+    repo.repuntuadas.clear()
+    nuevos = un_criterios(palabras_excluidas=("software",))
+    fuente = FuenteOportunidadesFalsa("getonboard_freelance", [_gob()])
+
+    RecolectarOportunidades([fuente], repo, nuevos, reloj=lambda: AHORA).ejecutar()
+
+    assert repo.repuntuadas == [{"mercadopublico:vieja"}]
+
+
+def test_re_puntuar_respeta_el_candado_de_la_recoleccion() -> None:
+    entro, soltar = threading.Event(), threading.Event()
+
+    class Bloqueada(FuenteOportunidadesFalsa):
+        def buscar(self):  # type: ignore[no-untyped-def]
+            entro.set()
+            soltar.wait(timeout=5)
+            return super().buscar()
+
+    recolector, _ = _recolector([Bloqueada("mercadopublico", [una_externa()])])
+    hilo = threading.Thread(target=recolector.ejecutar)
+    hilo.start()
+    assert entro.wait(timeout=5)
+    with pytest.raises(RecoleccionOportunidadesEnCursoError):
+        recolector.repuntuar()
+    soltar.set()
+    hilo.join(timeout=5)
+    assert recolector.repuntuar() == 0  # el candado se soltó
 
 
 # --- consultar --------------------------------------------------------------------------------

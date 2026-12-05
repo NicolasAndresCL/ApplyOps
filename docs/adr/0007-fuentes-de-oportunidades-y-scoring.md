@@ -54,6 +54,10 @@ apps llave en mano y mantención: compras públicas chilenas y encargos freelanc
     palabra del **título** pesa `multiplicador_titulo` veces (×2 por defecto; ×3 en los criterios reales, que con
     los 21 encargos vivos llevó a «AI Automation Engineer» del puesto 11 al 3 y al .NET del 4 al 7). Cada palabra
     cuenta una sola vez y el desglose dice dónde apareció («En el título (×3): … · En la descripción: …»).
+  - **Re-puntuar (0.14.0):** el puntaje guardado se calculaba solo al traer la oportunidad; con criterios nuevos o
+    una fuente parcial, el ranking mezclaba puntajes de criterios distintos y el «plazo» no avanzaba. Ahora cada
+    recolección re-puntúa lo vigente que no trajo y la API re-puntúa todo al arrancar (solo el puntaje, solo lo
+    que cambió, bajo el candado de la recolección).
 - Compra Ágil no se incluye: su documentación oficial es una imagen sin el contrato del JSON.
 - El último resultado de cada fuente (`/oportunidades-externas/fuentes`) vive en memoria: se pierde al reiniciar
   la API, y la próxima recolección lo repone.

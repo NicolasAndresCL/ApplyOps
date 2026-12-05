@@ -5,18 +5,20 @@ la 0.10.0 suma los de las oportunidades externas: `FuenteOportunidades` (licitac
 freelance), `ResultadoBusquedaOportunidades`, `FiltroOportunidades` y `RepoOportunidadesExternas`.
 
 Desde la 0.12.0 `FiltroOportunidades.vistas_desde` acota a las vistas por primera vez desde un
-momento, para el resumen diario.
+momento, para el resumen diario. Desde la 0.14.0 `RepoOportunidadesExternas.actualizar_puntajes`
+reescribe solo el puntaje de oportunidades ya guardadas (re-puntuar al cambiar criterios o el día).
 
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
+from applyops.domain.scoring import Puntaje
 from applyops.domain.servicios.contratos import Contrato, EstadoContrato
 from applyops.domain.servicios.embudo import Etapa, Oportunidad, Prospecto
 from applyops.domain.servicios.oportunidades_externas import (
@@ -89,6 +91,14 @@ class RepoOportunidadesExternas(Protocol):
 
     def listar(self, filtro: FiltroOportunidades) -> list[OportunidadPuntuada]:
         """Mayor puntaje primero; a igual puntaje, las que cierran antes (sin cierre al final)."""
+        ...
+
+    def actualizar_puntajes(self, puntajes: Mapping[str, Puntaje]) -> int:
+        """Reemplaza SOLO el puntaje (total, descarte, componentes) de las claves que existen.
+
+        No toca fechas de vista, vencimiento ni el vínculo con el embudo. Las claves que no existen
+        se ignoran. Devuelve cuántas se actualizaron.
+        """
         ...
 
     def obtener(self, clave: str) -> OportunidadPuntuada:

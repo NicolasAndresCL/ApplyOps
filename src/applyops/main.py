@@ -34,6 +34,9 @@ cancela las tareas programadas y espera EN PARALELO (un solo tope, `drenaje_s`) 
 recolector tenga un ciclo en curso, manual incluido; si alguno no termina, no se cierran el cliente
 HTTP ni el motor (revisión Sourcery, PR #16). Con token, el OpenAPI declara el esquema Bearer.
 
+Desde la 0.14.0, al arrancar re-puntúa las oportunidades vigentes con los criterios recién leídos
+(`RecolectarOportunidades.repuntuar`, en un hilo); un fallo ahí se avisa y no impide arrancar.
+
 Refactor: Nicolás Cano Leal / Fecha: 2026-12-05
 """
 
@@ -336,6 +339,13 @@ def crear_app(contenedor: Contenedor | None = None, opciones: OpcionesApi | None
 
     @asynccontextmanager
     async def ciclo_de_vida(_: FastAPI) -> AsyncIterator[None]:
+        # Los criterios se leen al arrancar: re-puntuar ahora deja la bandeja ordenada con los
+        # vigentes sin esperar a una recolección (que puede ser solo manual). No es crítico: si la
+        # base no responde todavía, se avisa y la API arranca igual (`/ready` dirá lo de la base).
+        try:
+            await asyncio.to_thread(contenedor.recolectar_oportunidades.repuntuar)
+        except Exception:
+            logger.warning("No se pudieron re-puntuar las oportunidades al arrancar", exc_info=True)
         tareas: list[asyncio.Task[None]] = []
         for recolector, horas, nombre in programadas:
             if horas > 0:

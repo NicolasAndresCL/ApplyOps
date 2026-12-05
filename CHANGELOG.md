@@ -26,12 +26,15 @@ Todos los cambios relevantes de ApplyOps. Formato
   descripción (×2 por defecto, configurable en `perfil/oportunidades.yaml`). Antes contaba igual, y el encargo que
   listaba más tecnologías en la descripción ganaba aunque no fuera de lo que se busca: con criterios reales, un .NET
   + React le ganaba a «AI Automation Engineer». Cada palabra cuenta una vez y el desglose dice dónde apareció
-  («En el título (×2): … · En la descripción: …»), con tope ×10. El puntaje nuevo se aplica a cada oportunidad
-  cuando una recolección la vuelve a traer; las que una recolección parcial no trae conservan el anterior hasta
-  entonces.
+  («En el título (×2): … · En la descripción: …»), con tope ×10.
 
 ### Corregido
 
+- Las oportunidades guardadas ya no quedan con puntajes viejos: al final de cada recolección se vuelven a puntuar,
+  con los criterios y el día actuales, las vigentes que el ciclo no trajo (una fuente parcial, caída o sin
+  configurar las dejaba con el puntaje de otros criterios mezclado en el ranking), y la API re-puntúa todo lo
+  vigente al arrancar, que es cuando lee `oportunidades.yaml`. Solo se reescribe el puntaje de las que cambiaron:
+  fechas, vencimiento y vínculo con el embudo quedan intactos. De paso, el componente «plazo» ya no envejece.
 - `.dockerignore`: el perfil real (`busqueda.yaml`, `oportunidades.yaml`, `empresas_objetivo.yaml`) entraba en
   las imágenes construidas en local, aunque Compose lo monta aparte y la guía de Kubernetes enseñaba a subir esa
   imagen a un registro. Ahora solo entran los `*.example.yaml` de `perfil/` (también en subcarpetas) y ningún `.env`.

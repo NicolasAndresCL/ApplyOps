@@ -13,6 +13,11 @@ recolección de ofertas, pensadas para que una fuente caída o sin configurar no
   prueba que se cerró.
 - **Un candado** impide dos recolecciones simultáneas (programador y botón manual): duplicarían
   las peticiones a una API con tope diario por ticket.
+- **Re-puntúa lo guardado.** Al final de cada ciclo, y con `repuntuar()` al arrancar la API, las
+  oportunidades vigentes que el ciclo NO trajo se vuelven a puntuar con los criterios y el día
+  actuales: sin esto, una fuente parcial, caída o sin configurar dejaba puntajes de otros criterios
+  mezclados en el ranking, y el componente «plazo» envejecía sin moverse (Sourcery, PR #23). Solo se
+  escriben los que cambiaron, y solo el puntaje: fechas, vencimiento y embudo quedan intactos.
 - **Los secretos no viajan.** El `detalle` del resumen sale de mensajes que construyen los
   adaptadores sin el ticket; el caso de uso nunca ve el secreto.
 
@@ -53,6 +58,7 @@ from applyops.domain.servicios.oportunidades_externas import (
     CriteriosOportunidades,
     OportunidadExterna,
     OportunidadPuntuada,
+    PuntajeOportunidad,
     dias_hasta_cierre,
     puntuar_oportunidad,
 )
@@ -72,6 +78,9 @@ CANAL_POR_FUENTE = {
     FUENTE_MERCADO_PUBLICO: Canal.MERCADO_PUBLICO,
 }
 RUBRO_SECTOR_PUBLICO = "Sector público"
+# Cuántas vigentes se re-puntúan por ciclo. La bandeja tiene decenas o cientos; si algún día pasa
+# de esto, se re-puntúan las de mayor puntaje y se avisa en el log.
+TOPE_REPUNTUAR = 10_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,6 +134,8 @@ class RecolectarOportunidades:
         self._criterios = criterios
         self._reloj = reloj
         self._candado = threading.Lock()
+        # Claves que trajo el ciclo en curso: ya salen puntuadas, no se re-puntúan al final.
+        self._traidas_en_el_ciclo: set[str] = set()
         # Lo último de cada fuente, en memoria: se pierde al reiniciar (es solo informativo).
         self._ultimos: dict[str, tuple[ResultadoFuenteOportunidades, datetime]] = {}
 
@@ -144,7 +155,9 @@ class RecolectarOportunidades:
             raise RecoleccionOportunidadesEnCursoError
         try:
             inicio = self._reloj()
+            self._traidas_en_el_ciclo = set()
             resultados = tuple(self._recolectar_fuente(f) for f in self._fuentes)
+            repuntuadas = self._repuntuar_vigentes(excepto=self._traidas_en_el_ciclo)
             resumen = ResumenRecoleccionOportunidades(
                 inicio=inicio, fin=self._reloj(), resultados=resultados
             )
@@ -156,11 +169,52 @@ class RecolectarOportunidades:
             "Recolección de oportunidades terminada",
             extra={
                 "nuevas": resumen.total_nuevas,
+                "repuntuadas": repuntuadas,
                 "estados": {r.fuente: r.estado for r in resumen.resultados},
                 "segundos": round((resumen.fin - resumen.inicio).total_seconds(), 2),
             },
         )
         return resumen
+
+    def repuntuar(self) -> int:
+        """Vuelve a puntuar todas las vigentes con los criterios y el día actuales.
+
+        La llama el arranque de la API: los criterios se leen al arrancar, así que cambiar
+        `oportunidades.yaml` y reiniciar re-ordena la bandeja sin esperar a una recolección.
+        Devuelve cuántas cambiaron. Lanza `RecoleccionOportunidadesEnCursoError` si hay un ciclo.
+        """
+        if not self._candado.acquire(blocking=False):
+            raise RecoleccionOportunidadesEnCursoError
+        try:
+            repuntuadas = self._repuntuar_vigentes(excepto=frozenset())
+        finally:
+            self._candado.release()
+        logger.info("Oportunidades re-puntuadas", extra={"repuntuadas": repuntuadas})
+        return repuntuadas
+
+    def _repuntuar_vigentes(self, excepto: frozenset[str] | set[str]) -> int:
+        """Re-puntúa las vigentes (descartadas incluidas) que no están en `excepto`.
+
+        Solo escribe las que cambiaron. Las de `excepto` se acaban de puntuar en este ciclo.
+        """
+        ahora = self._reloj()
+        vigentes = self._repo.listar(
+            FiltroOportunidades(incluir_descartadas=True, limite=TOPE_REPUNTUAR)
+        )
+        if len(vigentes) == TOPE_REPUNTUAR:
+            logger.warning(
+                "Re-puntuar: se alcanzó el tope; las de menor puntaje quedan como estaban",
+                extra={"tope": TOPE_REPUNTUAR},
+            )
+        cambiados: dict[str, PuntajeOportunidad] = {}
+        for guardada in vigentes:
+            clave = guardada.oportunidad.clave
+            if clave in excepto:
+                continue
+            nuevo = puntuar_oportunidad(guardada.oportunidad, self._criterios, ahora)
+            if nuevo != guardada.puntaje:
+                cambiados[clave] = nuevo
+        return self._repo.actualizar_puntajes(cambiados) if cambiados else 0
 
     def estado_fuentes(self) -> list[EstadoFuenteOportunidades]:
         """Cada fuente con su configuración y su último resultado (si ya corrió en este proceso)."""
@@ -202,6 +256,7 @@ class RecolectarOportunidades:
             for o in por_clave.values()
         ]
         nuevas = self._repo.guardar(puntuadas)
+        self._traidas_en_el_ciclo.update(por_clave)
         vencidas = 0
         if resultado.completa:
             vencidas = self._repo.marcar_vencidas(fuente.nombre, list(por_clave), ahora)
